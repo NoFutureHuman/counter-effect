@@ -1,0 +1,579 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COUNTER:EFFECT</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+<div class="app">
+
+    <!-- 상단 바 -->
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-mark">CE</div>
+            <div>
+                <div class="brand-name">COUNTE<span class="brand-r">R</span>:EFFECT</div>
+                <div class="brand-subtitle">ADMINISTRATION SYSTEM</div>
+            </div>
+        </div>
+
+        <div class="topbar-info">
+            <div class="system-status">
+                <span class="status-dot"></span>
+                <span class="status-text">SYSTEM ONLINE</span>
+            </div>
+            <span>ADMINISTRATOR ACCESS</span>
+        </div>
+    </header>
+
+    <section id="main-menu" class="main-menu" aria-label="게임 메인 메뉴">
+        <div class="main-menu-hero">
+            <div class="main-menu-eyebrow">WORLDLINE MANAGEMENT PROGRAM</div>
+            <h1>COUNTE<span class="brand-r">R</span>:<span>EFFECT</span></h1>
+            <p>붕괴한 세계선의 기록을 계승하고, 다음 가능성을 설계하십시오.</p>
+        </div>
+        <div id="main-menu-content" class="main-menu-content"></div>
+    </section>
+
+    <div id="game-shell" class="main-layout" hidden>
+
+        <!-- 사이드바 -->
+        <aside class="sidebar">
+
+            <div class="sidebar-label">MAIN MENU</div>
+
+            <nav class="nav-menu">
+
+                <div class="nav-item active" data-page="dashboard">
+                    <span class="nav-icon">▦</span>
+                    상황실
+                </div>
+
+                <div class="nav-item" data-page="characters">
+                    <span class="nav-icon">◈</span>
+                    인물 관리
+                </div>
+
+                <div class="nav-item" data-page="operations">
+                    <span class="nav-icon">▤</span>
+                    작전 기록
+                    <span id="operations-unread-dot" class="nav-notification-dot" hidden aria-label="미확인 작전"></span>
+                </div>
+
+                <div class="nav-item" data-page="information">
+                    <span class="nav-icon">⌕</span>
+                    정보
+                </div>
+
+                <div class="nav-item" data-page="organization">
+                    <span class="nav-icon">◇</span>
+                    조직 관리
+                </div>
+
+            </nav>
+
+            <div class="sidebar-label">DATABASE</div>
+
+            <nav class="nav-menu">
+
+                <div class="nav-item" data-page="event-archive">
+                    <span class="nav-icon">▧</span>
+                    사건 기록
+                </div>
+
+                <div class="nav-item" data-page="character-archive">
+                    <span class="nav-icon">◎</span>
+                    인물 도감
+                </div>
+
+                <div class="nav-item" data-action="replay-tutorial">
+                    <span class="nav-icon">⚙</span>
+                    튜토리얼
+                </div>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+                COUNTE<span class="brand-r">R</span>:EFFECT<br>
+                ADMINISTRATION SYSTEM<br>
+                BUILD 0.1
+            </div>
+
+        </aside>
+
+
+        <!-- 메인 콘텐츠 -->
+        <main class="content">
+
+            <!-- 공통 페이지 제목 -->
+            <div class="page-heading">
+
+                <div class="page-heading-left">
+                    <button
+                        type="button"
+                        id="page-back-button"
+                        class="page-back-button"
+                        onclick="goBack()"
+                        hidden>
+                        ← 뒤로 가기
+                    </button>
+                    <h1>관리국 상황실</h1>
+                    <p>
+                        관리자 권한으로 현재 상황과 조직의 상태를 확인합니다.
+                    </p>
+                </div>
+
+                <div class="page-progress">
+
+                    <div class="page-progress-item">
+                        <span>EPISODE</span>
+                        <strong id="episode">1</strong>
+                    </div>
+
+                    <div class="page-progress-divider"></div>
+
+                    <div class="page-progress-item">
+                        <span>TURN</span>
+                        <strong id="turn">1</strong>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- ========================================
+                 상황실 화면
+            ========================================= -->
+            <div id="dashboard-view">
+
+                <!-- 인과율 -->
+                <section class="causality-panel">
+
+                    <div class="causality-header">
+
+                        <div>
+                            <div class="causality-label">
+                                CAUSALITY RATE
+                            </div>
+
+                            <div class="causality-description">
+                                현재 세계선의 인과율
+                            </div>
+                        </div>
+
+                        <div class="causality-value">
+                            <span id="causality-value">0</span>%
+                        </div>
+
+                    </div>
+
+                    <div class="causality-bar-bg">
+                        <div
+                            class="causality-bar"
+                            id="causality-bar">
+                        </div>
+                    </div>
+
+                    <div class="causality-footer">
+                        <span>WORLDLINE STABILITY</span>
+                        <span>INITIAL STATE</span>
+                    </div>
+
+                </section>
+
+                <!-- 붕괴율 -->
+                <section class="collapse-panel">
+                    <div class="collapse-header">
+                        <div>
+                            <div class="collapse-label">COLLAPSE RATE</div>
+                            <div class="collapse-description">세계선 붕괴 위험도</div>
+                        </div>
+                        <div class="collapse-value">
+                            <span id="collapse-value">0</span>%
+                        </div>
+                    </div>
+
+                    <div class="collapse-bar-bg">
+                        <div class="collapse-bar" id="collapse-bar"></div>
+                    </div>
+
+                    <div class="collapse-footer">
+                        <span>WORLDLINE COLLAPSE</span>
+                        <span>CRITICAL THRESHOLD: 100%</span>
+                    </div>
+                </section>
+
+
+                <!-- 자원 현황 -->
+                <section class="resource-section">
+
+                    <div class="section-heading">
+                        <h2>관리국 자원 현황</h2>
+                        <span>RESOURCE STATUS</span>
+                    </div>
+
+                    <div class="resource-grid">
+
+                        <!-- 자금 -->
+                        <div class="resource-card" tabindex="0" data-tooltip="회사 운영과 정보 수집 등 다양한 곳에 사용할 수 있는 자원이다. 쉽게 말해 돈이다." aria-label="자금. 회사 운영과 정보 수집 등 다양한 곳에 사용할 수 있는 자원이다. 쉽게 말해 돈이다.">
+
+                            <div class="resource-top">
+                                <span class="resource-name">자금</span>
+                                <span class="resource-symbol resource-symbol-funds">₩</span>
+                            </div>
+
+                            <div class="resource-value" id="funds-value">
+                                0 / 1000
+                            </div>
+
+                            <div class="resource-description">
+                                조직 운영 및 인력 확보
+                            </div>
+
+                            <div class="resource-bar-bg">
+                                <div
+                                    class="resource-bar"
+                                    id="funds-bar">
+                                </div>
+                            </div>
+
+                        </div>
+
+
+                        <!-- 이터니움 -->
+                        <div class="resource-card" tabindex="0" data-tooltip="카운터와 함선을 운용하는데 쓰는 중요자원이다. 자잘하게 사용되지는 않지만, 사용할때는 대량으로 사용한다." aria-label="이터니움. 카운터와 함선을 운용하는데 쓰는 중요자원이다. 자잘하게 사용되지는 않지만, 사용할때는 대량으로 사용한다.">
+
+                            <div class="resource-top">
+                                <span class="resource-name">이터니움</span>
+                                <span class="resource-symbol resource-symbol-eternium">◆</span>
+                            </div>
+
+                            <div class="resource-value" id="eternium-value">
+                                0 / 1000
+                            </div>
+
+                            <div class="resource-description">
+                                작전 수행 및 특수 활동
+                            </div>
+
+                            <div class="resource-bar-bg">
+                                <div
+                                    class="resource-bar"
+                                    id="eternium-bar">
+                                </div>
+                            </div>
+
+                        </div>
+
+
+                        <!-- 평판 -->
+                        <div class="resource-card" tabindex="0" data-tooltip="세간이 회사를 보는 시선이다. 신뢰를 얻기란 생각보다 어려운 법이다. 높을수록 인재 영입시에 고등급이 출현할 확률이 올라간다." aria-label="평판. 세간이 회사를 보는 시선이다. 신뢰를 얻기란 생각보다 어려운 법이다. 높을수록 인재 영입시에 고등급이 출현할 확률이 올라간다.">
+
+                            <div class="resource-top">
+                                <span class="resource-name">평판</span>
+                                <span class="resource-symbol resource-symbol-reputation">◇</span>
+                            </div>
+
+                            <div class="resource-value" id="reputation-value">
+                                0 / 1000
+                            </div>
+
+                            <div class="resource-description">
+                                대외 신뢰 및 협력 관계
+                            </div>
+
+                            <div class="resource-bar-bg">
+                                <div
+                                    class="resource-bar"
+                                    id="reputation-bar">
+                                </div>
+                            </div>
+
+                        </div>
+
+
+                        <!-- 정보 -->
+                        <div class="resource-card" tabindex="0" data-tooltip="당신이 알고 있는 이 세상에 대한 사실과 멸망에 대한 것을 통틀어 칭한다. 기술 해금과 캐릭터의 각성에 사용된다." aria-label="정보. 당신이 알고 있는 이 세상에 대한 사실과 멸망에 대한 것을 통틀어 칭한다. 기술 해금과 캐릭터의 각성에 사용된다.">
+
+                            <div class="resource-top">
+                                <span class="resource-name">정보</span>
+                                <span class="resource-symbol resource-symbol-information">⌕</span>
+                            </div>
+
+                            <div class="resource-value" id="information-value">
+                                400 / 1000
+                            </div>
+
+                            <div class="resource-description">
+                                세계의 지식과 붕괴에 대한 정보
+                            </div>
+
+                            <div class="resource-bar-bg">
+                                <div
+                                    class="resource-bar"
+                                    id="information-bar">
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- 하단 콘텐츠 -->
+                <div class="bottom-grid">
+
+                    <!-- 상황 보고 -->
+                    <section class="panel">
+
+                        <div class="panel-header">
+                            <span class="panel-title">현재 상황 보고</span>
+                            <span class="panel-subtitle">CURRENT SITUATION</span>
+                        </div>
+
+                        <div class="report-content" id="situation-report">
+
+                            <article class="report-entry">
+                                <div class="report-tag">
+                                    SYSTEM NOTICE
+                                </div>
+
+                                <h3 class="report-title">
+                                    관리국 시스템 가동
+                                </h3>
+
+                                <p class="report-text">
+                                    관리자 권한 확인이 완료되었습니다.<br>
+                                    현재 관리국은 초기 운영 단계에 진입했습니다.<br>
+                                    확보된 자원을 바탕으로 조직을 정비하고
+                                    앞으로 발생할 사건에 대비하십시오.
+                                </p>
+                            </article>
+
+                        </div>
+
+                    </section>
+
+
+                    <!-- 관리자 행동 -->
+                    <section class="panel">
+
+                        <div class="panel-header">
+                            <span class="panel-title">관리자 행동</span>
+                            <span class="panel-subtitle">ADMIN ACTION</span>
+                        </div>
+
+                        <div class="action-content">
+
+                            <p class="action-description">
+                                관리자는 직접 전투에 참여하지 않습니다.
+                                정보를 수집하고 자원을 확보하며,
+                                필요에 따라 작전을 수행하십시오.
+                            </p>
+
+                            <div class="action-list">
+
+                                <!-- 회사 운영 -->
+                                <button
+                                    class="action-button"
+                                    onclick="handleAction('company')">
+
+                                    <span>회사 운영</span>
+                                    <span>EXECUTE →</span>
+
+                                </button>
+
+
+                                <!-- 정보 수집 -->
+                                <button
+                                    class="action-button"
+                                    onclick="handleAction('information')">
+
+                                    <span>정보 수집</span>
+                                    <span>EXECUTE →</span>
+
+                                </button>
+
+
+                                <!-- 인재 영입 -->
+                                <button
+                                    class="action-button"
+                                    onclick="handleAction('recruitment')">
+
+                                    <span>인재 영입</span>
+                                    <span>EXECUTE →</span>
+
+                                </button>
+
+
+                                <!-- 출격 -->
+                                <button
+                                    class="action-button"
+                                    onclick="handleAction('sortie')">
+
+                                    <span>출격</span>
+                                    <span>EXECUTE →</span>
+
+                                </button>
+
+                                <!-- 기술 해금 -->
+                                <button
+                                    class="action-button technology-action-button"
+                                    onclick="handleAction('technology')">
+
+                                    <span>기술해금</span>
+                                    <span>RESEARCH →</span>
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </section>
+
+                </div>
+
+            </div>
+
+
+            <!-- ========================================
+                 다른 메뉴 화면
+            ========================================= -->
+            <div id="page-view" hidden></div>
+
+
+        </main>
+
+    </div>
+
+
+    <!-- 하단 -->
+    <footer class="footer">
+        <span>COUNTE<span class="brand-r">R</span>:EFFECT</span>
+        <span>ADMINISTRATION SYSTEM // BUILD 0.1</span>
+    </footer>
+
+</div>
+
+<!-- 레이드 보스 진입 경고 -->
+<div id="raid-warning-overlay" class="raid-warning-overlay" aria-hidden="true" aria-label="긴급 경고" hidden>
+    <div class="raid-warning-scanlines" aria-hidden="true"></div>
+    <div class="raid-warning-hazard raid-warning-hazard-top" aria-hidden="true"></div>
+    <div class="raid-warning-hazard raid-warning-hazard-bottom" aria-hidden="true"></div>
+    <div class="raid-warning-corner raid-warning-corner-tl" aria-hidden="true"></div>
+    <div class="raid-warning-corner raid-warning-corner-tr" aria-hidden="true"></div>
+    <div class="raid-warning-corner raid-warning-corner-bl" aria-hidden="true"></div>
+    <div class="raid-warning-corner raid-warning-corner-br" aria-hidden="true"></div>
+    <div class="raid-warning-content" role="alert" aria-live="assertive" tabindex="-1">
+        <svg class="raid-warning-icon" viewBox="0 0 64 58" aria-hidden="true">
+            <path d="M32 3 61 54H3L32 3Z" fill="none" stroke="currentColor" stroke-width="4" />
+            <path d="M32 19v17" stroke="currentColor" stroke-width="5" stroke-linecap="square" />
+            <circle cx="32" cy="45" r="2.8" fill="currentColor" />
+        </svg>
+        <h1 class="raid-warning-title" data-text="WARNING">WARNING</h1>
+        <p class="raid-warning-subtitle">CRITICAL THREAT DETECTED</p>
+    </div>
+    <section class="raid-title-card" aria-hidden="true">
+        <div class="raid-title-episode">EPISODE 01 — FINAL OPERATION</div>
+        <div class="raid-title-rule"></div>
+        <h2>전면전 : 리플레이서 신디케이트</h2>
+        <p>최종 전투판정</p>
+        <div class="raid-title-rule"></div>
+        <div class="raid-title-threat">CRITICAL THREAT DETECTED</div>
+    </section>
+    <div class="raid-clear-slash" aria-hidden="true"></div>
+    <section class="raid-clear-screen" aria-hidden="true">
+        <div class="raid-clear-copy">
+            <div class="raid-clear-title">CLEAR</div>
+            <div class="raid-clear-episode">EPISODE 1 CLEAR</div>
+        </div>
+    </section>
+</div>
+
+<!-- 세계선 관측실: 회차 메타 진행 화면 -->
+<section id="worldline-observatory" class="worldline-observatory" aria-label="세계선 관측실" aria-hidden="true" hidden>
+    <div class="observatory-atmosphere" aria-hidden="true"></div>
+    <div id="observatory-content" class="observatory-content"></div>
+</section>
+
+<!-- 월드맵 지역 선택 -->
+<div id="world-map-modal" class="action-modal world-map-modal" aria-hidden="true">
+    <div class="action-modal-backdrop" data-action="close-world-map"></div>
+    <section class="action-modal-card world-map-card" role="dialog" aria-modal="true" aria-labelledby="world-map-title">
+        <div class="action-modal-kicker">ADMINISTRATION WORLD MAP</div>
+        <h2 id="world-map-title">탐색 지역 선택</h2>
+        <p id="world-map-description" class="action-modal-description">탐색할 지역을 선택하세요.</p>
+        <div class="world-map-stage">
+            <div class="world-map-grid" id="world-map-locations"></div>
+            <div class="world-map-legend">REGIONAL INTELLIGENCE NETWORK · 6 ADMINISTRATION CITIES</div>
+        </div>
+        <div class="world-map-actions">
+            <button type="button" class="secondary-button" data-action="close-world-map">취소</button>
+        </div>
+    </section>
+</div>
+
+<!-- 튜토리얼 -->
+<div id="tutorial-modal" class="action-modal tutorial-modal" aria-hidden="true">
+    <div class="action-modal-backdrop"></div>
+    <section class="action-modal-card tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <div class="action-modal-kicker">ADMINISTRATOR BRIEFING</div>
+        <div id="tutorial-progress" class="tutorial-progress"></div>
+        <h2 id="tutorial-title">관리국 운영 안내</h2>
+        <div id="tutorial-body" class="confirmed-event-body"></div>
+        <div class="action-modal-actions">
+            <button type="button" id="tutorial-skip" class="secondary-button">건너뛰기</button>
+            <button type="button" id="tutorial-prev" class="secondary-button">이전</button>
+            <button type="button" id="tutorial-next" class="primary-button">다음</button>
+        </div>
+    </section>
+</div>
+
+<!-- 행동 확인 모달 -->
+<div id="action-confirm-modal" class="action-modal" aria-hidden="true">
+    <div class="action-modal-backdrop"></div>
+    <section class="action-modal-card" role="dialog" aria-modal="true" aria-labelledby="action-confirm-title">
+        <div class="action-modal-kicker">ADMINISTRATOR AUTHORIZATION</div>
+        <h2 id="action-confirm-title">행동 확인</h2>
+        <p id="action-confirm-description" class="action-modal-description" hidden></p>
+        <p class="action-modal-message">해당 행동은 턴 수를 진행시킵니다. 진행하시겠습니까?</p>
+        <div id="action-confirm-changes-title" class="action-modal-change-title">예상 변동 사항</div>
+        <div id="action-confirm-changes" class="action-modal-changes"></div>
+        <div class="action-modal-actions">
+            <button type="button" id="action-confirm-cancel" class="secondary-button">취소</button>
+            <button type="button" id="action-confirm-accept" class="primary-button">진행</button>
+        </div>
+    </section>
+</div>
+
+<!-- 행동 결과 알림 -->
+<div id="action-result-toast" class="action-result-toast" role="status" aria-live="polite">
+</div>
+
+<!-- 확정 이벤트 모달 -->
+<div id="confirmed-event-modal" class="action-modal confirmed-event-modal" aria-hidden="true">
+    <div class="action-modal-backdrop"></div>
+    <section class="action-modal-card confirmed-event-card" role="dialog" aria-modal="true" aria-labelledby="confirmed-event-title">
+        <div id="confirmed-event-kicker" class="action-modal-kicker">하이브컨트롤</div>
+        <h2 id="confirmed-event-title">관리의 시작</h2>
+        <div id="confirmed-event-body" class="confirmed-event-body"></div>
+        <div class="confirmed-event-actions">
+            <button type="button" id="confirmed-event-confirm" class="primary-button">확인</button>
+        </div>
+    </section>
+</div>
+
+<!-- 게임 스크립트 -->
+<script src="characters/roster.js"></script>
+<script src="script.js"></script>
+
+</body>
+</html>
