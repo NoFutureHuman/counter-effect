@@ -4,7 +4,7 @@ Counter:Side 세계관 기반의 관리국 운영 시뮬레이션 게임입니�
 
 ## GitHub Pages 배포
 
-`main` 브랜치에 push하면 GitHub Actions가 정적 파일을 GitHub Pages에 배포합니다. 저장소의 **Settings → Pages → Build and deployment**에서 **GitHub Actions**를 배포 소스로 선택하세요.
+GitHub Pages는 `main` 브랜치의 `/ (root)` 폴더에서 직접 파일을 게시합니다.
 
 ## 로컬 실행
 
