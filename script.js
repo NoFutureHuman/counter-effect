@@ -2220,7 +2220,7 @@ function getAvailableSpecialAcquisitionCharacters(regionId) {
     return characterCatalog.filter(character =>
         character.enabled === true
         && character.specialAcquisition
-        && character.specialAcquisition.region === regionId
+        && (regionId === 'random' || character.specialAcquisition.region === regionId)
         && !game.characters.some(person => person.id === character.id)
     );
 }
@@ -3984,7 +3984,9 @@ function startInformationCollection(regionId) {
         changeResource('information', informationGain);
 
         const eligibleBeforeSearch = characterCatalog.filter(character =>
-            isNormalRecruitCandidate(character)
+            (regionId === 'random'
+                ? isRandomExplorationCharacterCandidate(character)
+                : isNormalRecruitCandidate(character))
             && !game.characters.some(person => person.id === character.id)
         );
         const localCandidates = regionId === 'random'
@@ -4022,7 +4024,10 @@ function startInformationCollection(regionId) {
         const foundBoostItem = Math.random() < 0.25;
         if (foundBoostItem) {
             const availableTargets = characterCatalog.filter(character =>
-                isRecruitmentCandidate(character)
+                (regionId === 'random'
+                    ? isRandomRecruitmentCandidate(character)
+                        || (character.enabled === true && character.specialAcquisitionOnly)
+                    : isRecruitmentCandidate(character))
                 && !game.characters.some(person => person.id === character.id)
                 && (regionId === 'random' || character.region === regionId)
             );
@@ -4070,7 +4075,9 @@ function startRegionalRecruitment(regionId) {
     }
 
     const recruitableCharacters = characterCatalog.filter(character =>
-        isRecruitmentCandidate(character)
+        (regionId === 'random'
+            ? isRandomRecruitmentCandidate(character)
+            : isRecruitmentCandidate(character))
         && !game.characters.some(person => person.id === character.id)
     );
     const changes = [
@@ -4689,6 +4696,21 @@ function getDiscoveredRandomEvents() {
             .filter(event => discoveredKeys.has(getRandomEventArchiveKey({ episode, eventCategory: category, title: event.title })))
             .map(event => ({ episode, category, event })))
     );
+}
+
+function isRandomExplorationCharacterCandidate(character) {
+    // 무작위 탐색은 지역과 활성 플래그에 관계없이 일반 로스터 전체를 대상으로 합니다.
+    // 각성 전용·별도 특수 획득 전용 인물은 각각의 전용 획득 경로를 유지합니다.
+    return !character.awakeningOnly
+        && !character.specialAcquisitionOnly
+        && !character.nonCombat;
+}
+
+function isRandomRecruitmentCandidate(character) {
+    return isRandomExplorationCharacterCandidate(character)
+        || (isRecruitmentCandidate(character)
+            && character.rarity === 'UR'
+            && character.specialAcquisitionOnly);
 }
 
 function renderEventArchiveCards() {
