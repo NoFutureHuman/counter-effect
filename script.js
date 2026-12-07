@@ -98,6 +98,7 @@ const metaProgressDefaults = {
     pendingPreservedCharacterId: null,
     lastRunCharacterIds: [],
     discoveredCharacterIds: [],
+    discoveredEventKeys: [],
     lastRunResult: null,
     lastRunAlterium: 0
 };
@@ -110,6 +111,7 @@ function loadMetaProgress() {
             ...(stored || {}),
             upgrades: { ...metaProgressDefaults.upgrades, ...(stored?.upgrades || {}) },
             lastRunCharacterIds: Array.isArray(stored?.lastRunCharacterIds) ? stored.lastRunCharacterIds : [],
+            discoveredEventKeys: Array.isArray(stored?.discoveredEventKeys) ? [...new Set(stored.discoveredEventKeys.filter(key => typeof key === 'string'))] : [],
             discoveredCharacterIds: [...new Set([
                 ...(Array.isArray(stored?.discoveredCharacterIds) ? stored.discoveredCharacterIds : []),
                 ...(Array.isArray(stored?.lastRunCharacterIds) ? stored.lastRunCharacterIds : [])
@@ -972,6 +974,7 @@ function drawTurnEvent(completedTurn) {
     return {
         ...event,
         eventKey: `${game.episode}:${category}:${eventIndex}`,
+        episode: game.episode,
         eventCategory: category,
         id: `random-turn-${completedTurn}`,
         type: 'random',
@@ -1513,6 +1516,12 @@ function showConfirmedEvent(event) {
     if (event.random) {
         game.randomEventSeenCounts[event.eventKey] = (game.randomEventSeenCounts[event.eventKey] || 0) + 1;
         event.viewCount = game.randomEventSeenCounts[event.eventKey];
+        const archiveKey = getRandomEventArchiveKey(event);
+        metaProgress.discoveredEventKeys ||= [];
+        if (!metaProgress.discoveredEventKeys.includes(archiveKey)) {
+            metaProgress.discoveredEventKeys.push(archiveKey);
+            saveMetaProgress();
+        }
     }
     const eventChoices = event.random && typeof event.buildChoices === 'function'
         ? event.buildChoices()
@@ -2339,7 +2348,12 @@ function isNormalRecruitCandidate(character) {
 }
 
 function isRecruitmentCandidate(character) {
+    const namedRecruitmentRarity = ['SR', 'SSR'].includes(character.rarity)
+        && !character.awakeningOnly
+        && !character.specialAcquisitionOnly
+        && !character.nonCombat;
     return isNormalRecruitCandidate(character)
+        || namedRecruitmentRarity
         || (
             character.enabled === true
             && character.rarity === 'UR'
@@ -4056,7 +4070,7 @@ function startRegionalRecruitment(regionId) {
     }
 
     const recruitableCharacters = characterCatalog.filter(character =>
-        isNormalRecruitCandidate(character)
+        isRecruitmentCandidate(character)
         && !game.characters.some(person => person.id === character.id)
     );
     const changes = [
@@ -4418,7 +4432,9 @@ function saveMetaProgress() {
 function currentPreservationCandidates() {
     return metaProgress.lastRunCharacterIds
         .map(id => characterCatalog.find(character => character.id === id))
-        .filter(character => character && ['N', 'R', 'SR'].includes(character.rarity));
+        .filter(character => character
+            && character.id !== managementStartCharacterId
+            && ['N', 'R', 'SR'].includes(character.rarity));
 }
 
 function recordCharacterDiscovery(characterOrId) {
@@ -4637,7 +4653,7 @@ function renderMainMenu(section = activeMenuSection) {
     }
 
     if (section === 'events') {
-        content.innerHTML = `${returnButton}<section class="meta-panel"><div class="meta-panel-header"><div><div class="meta-eyebrow">WORLDLINE INCIDENT ARCHIVE</div><h2>이벤트 보상 기록</h2></div><span class="meta-muted">턴 랜덤 이벤트 ${Object.values(randomEventPools[1]).flat().length}개</span></div><div class="archive-list">${renderEventArchiveCards()}</div></section>`;
+        content.innerHTML = `${returnButton}<section class="meta-panel"><div class="meta-panel-header"><div><div class="meta-eyebrow">WORLDLINE INCIDENT ARCHIVE</div><h2>이벤트 보상 기록</h2></div><span class="meta-muted">열람한 랜덤 이벤트 ${getDiscoveredRandomEvents().length}개</span></div><div class="archive-list">${renderEventArchiveCards()}</div></section>`;
     }
 }
 
@@ -4651,11 +4667,39 @@ function getEffectPreview(effects = []) {
     }).join(' · ');
 }
 
+function getRandomEventArchiveKey(event) {
+    return `random:${event.episode || 1}:${event.eventCategory || 'unknown'}:${event.title}`;
+}
+
+function getDiscoveredRandomEvents() {
+    const discoveredKeys = new Set(metaProgress.discoveredEventKeys || []);
+    // 현재 세션의 구형 열람 카운트도 이벤트 추첨과 같은 조건부 목록 순서로 연결합니다.
+    Object.entries(randomEventPools[game.episode] || {}).forEach(([category, events]) => {
+        const eligibleEvents = events.filter(event => !event.condition || event.condition());
+        eligibleEvents.forEach((event, index) => {
+            const legacyKey = `${game.episode}:${category}:${index}`;
+            if (game.randomEventSeenCounts?.[legacyKey] > 0) {
+                discoveredKeys.add(getRandomEventArchiveKey({ episode: game.episode, eventCategory: category, title: event.title }));
+            }
+        });
+    });
+
+    return Object.entries(randomEventPools).flatMap(([episode, pool]) =>
+        Object.entries(pool).flatMap(([category, events]) => events
+            .filter(event => discoveredKeys.has(getRandomEventArchiveKey({ episode, eventCategory: category, title: event.title })))
+            .map(event => ({ episode, category, event })))
+    );
+}
+
 function renderEventArchiveCards() {
     const categoryNames = { good: '굿 이벤트', neutral: '중립 이벤트', bad: '배드 이벤트' };
-    return Object.entries(randomEventPools[1]).flatMap(([category, events]) => events.map(event => `
+    const discoveredEvents = getDiscoveredRandomEvents();
+    if (!discoveredEvents.length) {
+        return '<div class="empty-state compact"><div class="empty-state-icon">⌕</div><h3>확인된 사건 기록이 없습니다</h3><p>랜덤 이벤트를 한 번이라도 열람하면 이곳에 기록됩니다.</p></div>';
+    }
+    return discoveredEvents.map(({ episode, category, event }) => `
         <article class="archive-card">
-            <div class="archive-tags"><span class="archive-tag">${categoryNames[category]}</span>${event.eventGroup ? `<span class="archive-tag">${escapeHTML(event.eventGroup)}</span>` : ''}${event.condition ? '<span class="archive-tag">조건부</span>' : ''}</div>
+            <div class="archive-tags"><span class="archive-tag">EPISODE ${escapeHTML(episode)}</span><span class="archive-tag">${categoryNames[category]}</span>${event.eventGroup ? `<span class="archive-tag">${escapeHTML(event.eventGroup)}</span>` : ''}${event.condition ? '<span class="archive-tag">조건부</span>' : ''}</div>
             <h3>${escapeHTML(event.title)}</h3>
             <p>${escapeHTML((event.body || []).join(' '))}</p>
             ${(event.choices || []).map(choice => {
@@ -4673,13 +4717,13 @@ function renderEventArchiveCards() {
                 return `<div class="archive-choice"><strong>${escapeHTML(choice.label)}</strong><span>${escapeHTML(pieces.join(' / '))}</span></div>`;
             }).join('')}
         </article>
-    `)).join('');
+    `).join('');
 }
 
 function renderEventArchive() {
     const pageView = document.getElementById('page-view');
     if (!pageView) return;
-    pageView.innerHTML = `<section class="panel"><div class="panel-header"><span class="panel-title">이벤트 보상 기록</span><span class="panel-subtitle">EVENT REWARD ARCHIVE</span></div><p class="meta-muted">이 기록실에서는 이벤트를 처음 보더라도 선택지별 보상과 판정 결과를 확인할 수 있습니다.</p><div class="archive-list">${renderEventArchiveCards()}</div></section>`;
+    pageView.innerHTML = `<section class="panel"><div class="panel-header"><span class="panel-title">이벤트 보상 기록</span><span class="panel-subtitle">EVENT REWARD ARCHIVE · 열람 ${getDiscoveredRandomEvents().length}건</span></div><p class="meta-muted">한 번 이상 열람한 랜덤 이벤트만 기록됩니다.</p><div class="archive-list">${renderEventArchiveCards()}</div></section>`;
 }
 
 function renderCharacterArchive() {
