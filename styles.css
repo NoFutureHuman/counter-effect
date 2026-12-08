@@ -3089,6 +3089,13 @@
         max-width: 100%;
     }
 
+    html,
+    body,
+    .app {
+        width: 100%;
+        overflow-x: hidden;
+    }
+
     .content {
         padding: 14px 12px;
     }
@@ -3102,10 +3109,12 @@
     .action-modal-card,
     .confirmed-event-card,
     .world-map-card {
-        width: 100%;
-        max-width: 100%;
+        box-sizing: border-box;
+        width: calc(100vw - 24px);
+        max-width: calc(100vw - 24px);
         min-width: 0;
         max-height: calc(100dvh - 24px);
+        margin-inline: auto;
         padding: 18px;
     }
 
@@ -3165,7 +3174,11 @@
     .action-modal-card,
     .confirmed-event-card,
     .world-map-card {
+        box-sizing: border-box;
+        width: calc(100vw - 16px);
+        max-width: calc(100vw - 16px);
         max-height: calc(100dvh - 16px);
+        margin-inline: auto;
         padding: 15px;
     }
 }
