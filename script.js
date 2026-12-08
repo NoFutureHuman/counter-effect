@@ -889,10 +889,10 @@ function createActiveOperationOpportunity({ type }) {
         difficultyLevel: difficulty.level,
         difficultyRank: difficulty.rank,
         requiredPower: difficulty.requiredPower,
-        multiplier: isDive ? 1 : difficulty.multiplier,
+        multiplier: difficulty.multiplier,
         name: `발생중인 출격 작전 · ${isDive ? `다이브 · 심도 ${difficulty.level}` : `의뢰 · ${difficulty.rank}급`}`,
         result: '출격 가능',
-        description: `권장 전투력 ${difficulty.requiredPower} · 출격 후 소멸 · 자원 배율 ${isDive ? '1.0' : difficulty.multiplier.toFixed(1)}배`,
+        description: `권장 전투력 ${difficulty.requiredPower} · 출격 후 소멸 · 자원 배율 ${difficulty.multiplier.toFixed(1)}배`,
         episode: game.episode,
         turn: game.turn,
         expiresTurn: game.turn + 3
@@ -2866,7 +2866,7 @@ function renderSortie() {
                         <p>이계 자원을 회수하고 소량의 정보를 확보합니다.</p>
                         <label class="sortie-difficulty-picker">다이브 심도
                             <select data-sortie-difficulty="dive">
-                                ${operationDifficultyLevels.map(level => `<option value="${level.level}">심도 ${level.level} · 권장 전투력 ${level.requiredPower}</option>`).join('')}
+                                ${operationDifficultyLevels.map(level => `<option value="${level.level}">심도 ${level.level} · ${level.multiplier.toFixed(1)}배 · 권장 전투력 ${level.requiredPower}</option>`).join('')}
                             </select>
                         </label>
                         <div class="sortie-changes">
@@ -2938,12 +2938,13 @@ function renderSortie() {
                             <p>탐색 중 발견한 추가 다이브 작전입니다.</p>
                             <label class="sortie-difficulty-picker">다이브 심도
                                 <select data-sortie-difficulty="discovered-dive-${escapeHTML(site.id)}">
-                                    ${operationDifficultyLevels.map(level => `<option value="${level.level}">심도 ${level.level} · 권장 전투력 ${level.requiredPower}</option>`).join('')}
+                                    ${operationDifficultyLevels.map(level => `<option value="${level.level}">심도 ${level.level} · ${level.multiplier.toFixed(1)}배 · 권장 전투력 ${level.requiredPower}</option>`).join('')}
                                 </select>
                             </label>
                             <div class="sortie-changes">
+                                <span>자금 <strong class="negative" data-sortie-preview="funds" data-base-amount="-30">-30</strong></span>
                                 ${Object.entries(site.rewards).map(([resource, amount]) => `
-                                    <span>${{ eternium: '이터니움', information: '정보', funds: '자금' }[resource]} <strong class="positive">+${amount}</strong></span>
+                                    <span>${{ eternium: '이터니움', information: '정보', funds: '자금' }[resource]} <strong class="positive" data-sortie-preview="${resource}" data-base-amount="${amount}">+${amount}</strong></span>
                                 `).join('')}
                             </div>
                             <button type="button" class="primary-button" data-action="execute-sortie" data-sortie-type="discovered-dive" data-site-id="${escapeHTML(site.id)}">
@@ -3752,10 +3753,7 @@ document.addEventListener('change', event => {
             || difficultySelect.dataset.sortieDifficulty.startsWith('discovered-dive-')
             ? operationDifficultyLevels.find(level => level.level === Number(difficultySelect.value))
             : operationDifficultyLevels.find(level => level.rank === difficultySelect.value);
-        const multiplier = selectedDifficulty && !['dive'].includes(difficultySelect.dataset.sortieDifficulty)
-            && !difficultySelect.dataset.sortieDifficulty.startsWith('discovered-dive-')
-            ? selectedDifficulty.multiplier
-            : 1;
+        const multiplier = selectedDifficulty?.multiplier || 1;
         card?.querySelectorAll('[data-sortie-preview]').forEach(value => {
             const amount = Math.round(Number(value.dataset.baseAmount) * multiplier);
             value.textContent = `${amount > 0 ? '+' : ''}${amount}`;
@@ -4311,9 +4309,7 @@ function executeSortie(type, siteId = null, activeOperationId = null) {
         : 0;
     const successChance = 100 - adjustedFailureChance - greatSuccessChance;
 
-    const multiplier = operationType === 'dive' || type === 'discovered-dive'
-        ? 1
-        : selectedDifficulty.multiplier;
+    const multiplier = selectedDifficulty.multiplier;
     operation.costs = Object.fromEntries(Object.entries(operation.costs).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
     operation.rewards = Object.fromEntries(Object.entries(operation.rewards).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
 
