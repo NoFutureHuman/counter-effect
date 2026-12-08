@@ -121,16 +121,22 @@
         .archive-choice strong { display: block; color: var(--text); margin-bottom: 4px; }
         .archive-tags { display: flex; flex-wrap: wrap; gap: 7px; }
         .archive-tag { display:inline-flex; min-height:22px; align-items:center; justify-content:center; color:var(--accent-light); background:var(--accent-dark); border:1px solid rgba(120,205,170,.12); border-radius:999px; padding:3px 9px; font-size:10px; font-weight:700; line-height:1; white-space:nowrap; }
-        .archive-tag-rarity.rarity-n { color:#c0c7d0; background:rgba(174,183,194,.1); border-color:rgba(174,183,194,.2); }
-        .archive-tag-rarity.rarity-r { color:#8be0a0; background:rgba(113,201,138,.1); border-color:rgba(113,201,138,.25); }
-        .archive-tag-rarity.rarity-sr { color:#8bd2ff; background:rgba(102,185,237,.1); border-color:rgba(102,185,237,.25); }
-        .archive-tag-rarity.rarity-ssr { color:#dfb8ff; background:rgba(213,163,255,.1); border-color:rgba(213,163,255,.25); }
-        .archive-tag-rarity.rarity-ur { color:#ffe08c; background:rgba(255,211,106,.1); border-color:rgba(255,211,106,.25); }
+        .archive-tag-rarity.rarity-n { color:#f2f4f7; background:rgba(226,233,240,.08); border-color:rgba(226,233,240,.2); }
+        .archive-tag-rarity.rarity-r { color:#69aaff; background:rgba(75,145,255,.1); border-color:rgba(75,145,255,.28); }
+        .archive-tag-rarity.rarity-sr { color:#c293ff; background:rgba(160,105,255,.1); border-color:rgba(160,105,255,.28); }
+        .archive-tag-rarity.rarity-ssr { color:#ffd95e; background:rgba(255,207,70,.1); border-color:rgba(255,207,70,.28); }
+        .archive-tag-rarity.rarity-ur { color:#a8edff; background:linear-gradient(110deg,rgba(92,221,255,.12),rgba(153,151,255,.12),rgba(126,244,224,.12)); border-color:rgba(121,220,255,.4); text-shadow:0 0 7px rgba(99,218,255,.45); }
         .archive-tag-status.is-known { color:#8ed7c2; background:rgba(66,169,130,.1); border-color:rgba(66,169,130,.25); }
         .archive-tag-status.is-unknown { color:#89939a; background:rgba(132,145,153,.1); border-color:rgba(132,145,153,.2); }
         .archive-tag-recruitment.is-available { color:#9bc6d5; background:rgba(87,153,181,.1); border-color:rgba(87,153,181,.22); }
         .archive-tag-recruitment.is-special { color:#c3b5f1; background:rgba(146,134,196,.1); border-color:rgba(146,134,196,.22); }
         .archive-tag-recruitment.is-disabled,.archive-tag-type { color:#a1a9ae; background:rgba(146,157,163,.08); border-color:rgba(146,157,163,.18); }
+        .archive-tag-personnel-counter,.personnel-type-counter { color:#ff777f; }
+        .archive-tag-personnel-counter { background:rgba(218,72,84,.1); border-color:rgba(218,72,84,.3); }
+        .archive-tag-personnel-soldier,.personnel-type-soldier { color:#78b8ff; }
+        .archive-tag-personnel-soldier { background:rgba(76,145,235,.1); border-color:rgba(76,145,235,.3); }
+        .archive-tag-personnel-mechanic,.personnel-type-mechanic { color:#a8df72; }
+        .archive-tag-personnel-mechanic { background:rgba(139,194,78,.1); border-color:rgba(139,194,78,.3); }
         .archive-card-undiscovered { opacity:.55; filter:grayscale(1); cursor:not-allowed; background:#10171d; border-color:#28323a; }
         .archive-card-undiscovered h3 { color:#929ca2; letter-spacing:.12em; }
         .archive-card-undiscovered p { color:#727e85; }
@@ -138,6 +144,8 @@
         .archive-card-undiscovered:hover { transform:none; border-color:#28323a; background:#10171d; }
         .tutorial-progress { color: var(--accent-light); font-size: 11px; letter-spacing: .12em; margin-bottom: 10px; }
         .tutorial-card { width: min(600px, calc(100vw - 32px)); }
+        .tutorial-card .action-modal-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .tutorial-card #tutorial-skip { grid-column: 1 / -1; }
 
         @media (max-width: 640px) {
             .main-menu { width: min(100% - 28px, 1160px); padding-top: 36px; }
@@ -1026,11 +1034,16 @@
     font-weight: 700;
 }
 
-.rarity-n { color: #aeb7c2; }
-.rarity-r { color: #71c98a; }
-.rarity-sr { color: #66b9ed; }
-.rarity-ssr { color: #d5a3ff; }
-.rarity-ur { color: #ffd36a; }
+.rarity-n { color: #f2f4f7; }
+.rarity-r { color: #69aaff; }
+.rarity-sr { color: #c293ff; }
+.rarity-ssr { color: #ffd95e; }
+.rarity-ur { color: #a8edff; text-shadow: 0 0 7px rgba(99,218,255,.5), 0 0 12px rgba(166,141,255,.28); }
+
+.character-card-icon.rarity-ur {
+    background: linear-gradient(130deg, rgba(92,221,255,.12), rgba(153,151,255,.16), rgba(126,244,224,.12));
+    border-color: rgba(121,220,255,.45);
+}
 
 .recruitment-rate-line {
     margin: -4px 0 18px;
@@ -3078,6 +3091,7 @@
         max-height: calc(100vh - 32px);
     }
 }
+
 /* 모바일 화면: 이벤트 창의 좌우 여백과 선택지 높이를 줄여 가로폭을 안정적으로 사용 */
 @media (max-width: 700px) {
     html,

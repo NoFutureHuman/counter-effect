@@ -107,6 +107,102 @@ const characterCatalog = [
     { id: 110, name: '관리국 총병', rarity: 'SR', enabled: true, concealUntilAcquired: true, unitType: 'soldier' }
 ];
 
+// 인물 분류와 자질 데이터. 자질은 추후 추가 판정에 활용할 수 있도록 저장하며,
+// 현재는 인물 상세 정보와 도감에 표시만 합니다.
+const characterTraitAssignments = {};
+function assignCharacterTraits(personnelType, entries) {
+    entries.forEach(([id, ...traits]) => {
+        characterTraitAssignments[id] = { personnelType, traits };
+    });
+}
+
+assignCharacterTraits('counter', [
+    [38, 'combat'], [94, 'combat', 'command'], [92, 'combat', 'command', 'negotiation'],
+    [95, 'combat', 'insight'], [93, 'combat', 'command', 'insight', 'negotiation'],
+    [37, 'combat', 'command', 'insight'], [96, 'combat', 'insight'], [34, 'combat', 'insight', 'negotiation'],
+    [29, 'combat'], [52, 'combat', 'command'], [14, 'combat', 'insight'], [53, 'combat', 'insight'],
+    [54, 'combat'], [4, 'insight', 'negotiation'], [21, 'combat', 'insight', 'negotiation'],
+    [7, 'insight', 'negotiation'], [19, 'combat', 'insight'], [6, 'command', 'negotiation'],
+    [57, 'command', 'negotiation'], [31, 'insight', 'command'], [16, 'command', 'negotiation'],
+    [58, 'command', 'negotiation'], [11, 'combat', 'insight'], [28, 'combat', 'command'],
+    [15, 'insight', 'command'], [60, 'insight', 'negotiation'], [24, 'insight', 'negotiation'],
+    [61, 'combat', 'negotiation'], [62, 'combat', 'negotiation'], [63, 'negotiation'], [8, 'combat'],
+    [27, 'combat', 'insight', 'negotiation'], [64, 'insight', 'negotiation'],
+    [66, 'insight', 'negotiation'], [67, 'combat'], [20, 'combat', 'insight'], [10, 'negotiation'],
+    [49, 'combat'], [1, 'combat', 'insight'], [2, 'combat', 'insight'], [3, 'combat'], [35, 'insight'],
+    [22, 'command', 'insight'], [73, 'combat', 'insight'], [74, 'negotiation'], [75, 'negotiation'],
+    [12, 'insight', 'command'], [46, 'insight', 'command'], [77, 'insight', 'negotiation'],
+    [9, 'command', 'negotiation'], [78, 'combat'],
+    [79, 'combat'], [80, 'insight'], [81, 'insight'], [82, 'negotiation'], [84, 'combat'],
+    [32, 'negotiation'], [87, 'combat'], [47, 'negotiation'], [88, 'combat'], [89, 'combat'],
+    [45, 'negotiation'], [23, 'negotiation'],
+    [90, 'combat'], [41, 'combat'], [43, 'combat'], [44, 'combat'], [42, 'combat'], [91, 'combat']
+]);
+
+assignCharacterTraits('soldier', [
+    [97, 'combat', 'command'], [55, 'combat', 'command'], [56, 'negotiation'], [5, 'insight', 'negotiation'],
+    [30, 'negotiation'], [59, 'combat', 'command'], [25, 'command', 'negotiation'],
+    [69, 'combat'], [70, 'combat'], [71, 'combat'], [110, 'insight'], [72, 'combat'],
+    [50, 'combat'], [99, 'combat'], [100, 'combat'], [101, 'combat'], [102, 'combat'],
+    [85, 'command'], [86, 'command'], [103, 'combat'], [104, 'combat'], [105, 'combat'],
+    [106, 'combat'], [107, 'combat'], [108, 'combat'], [109, 'combat']
+]);
+
+assignCharacterTraits('mechanic', [[65, 'insight', 'negotiation']]);
+
+const characterTraitRankAssignments = {
+    38: { combat: 'S' }, 94: { combat: 'A', command: 'C' }, 92: { combat: 'C', command: 'A', negotiation: 'B' },
+    95: { combat: 'A', insight: 'A' }, 93: { combat: 'B', command: 'B', insight: 'B', negotiation: 'B' },
+    37: { combat: 'B', command: 'B', insight: 'B' }, 96: { combat: 'A', insight: 'S' },
+    34: { combat: 'B', insight: 'A', negotiation: 'A' },
+    29: { combat: 'S' }, 52: { combat: 'A', command: 'B' }, 14: { combat: 'A', insight: 'B' },
+    53: { combat: 'B', insight: 'C' }, 54: { combat: 'B' }, 97: { combat: 'C', command: 'B' },
+    4: { insight: 'B', negotiation: 'B' }, 55: { combat: 'C', command: 'B' }, 56: { negotiation: 'B' },
+    57: { command: 'B', negotiation: 'B' }, 21: { combat: 'B', insight: 'S', negotiation: 'B' },
+    7: { insight: 'B', negotiation: 'C' }, 5: { insight: 'A', negotiation: 'B' }, 30: { negotiation: 'B' },
+    19: { combat: 'A', insight: 'A' }, 6: { command: 'B', negotiation: 'A' }, 17: { command: 'A', negotiation: 'A' },
+    31: { insight: 'A', command: 'B' }, 16: { command: 'A', negotiation: 'A' }, 58: { command: 'C', negotiation: 'B' },
+    59: { combat: 'B', command: 'C' }, 11: { combat: 'A', insight: 'C' }, 28: { combat: 'A', command: 'A' },
+    15: { insight: 'B', command: 'B' }, 60: { insight: 'B', negotiation: 'C' }, 24: { insight: 'B', negotiation: 'B' },
+    61: { combat: 'B', negotiation: 'B' }, 62: { combat: 'B', negotiation: 'B' }, 63: { negotiation: 'B' },
+    8: { combat: 'B' }, 27: { combat: 'C', insight: 'B', command: 'S' }, 64: { insight: 'B', negotiation: 'B' },
+    65: { insight: 'A', negotiation: 'A' },
+    66: { insight: 'C', negotiation: 'C' }, 67: { combat: 'B' }, 20: { combat: 'A', insight: 'B' },
+    10: { negotiation: 'B' }, 49: { combat: 'B' }, 1: { combat: 'A', insight: 'C' }, 25: { command: 'C', negotiation: 'B' },
+    69: { combat: 'B' }, 70: { combat: 'B' }, 18: { combat: 'B' }, 71: { combat: 'B' },
+    2: { combat: 'A', insight: 'B' }, 3: { combat: 'A' }, 35: { insight: 'B' }, 110: { insight: 'B' },
+    72: { combat: 'B' }, 22: { command: 'B', insight: 'C' }, 73: { combat: 'C', insight: 'C' },
+    74: { negotiation: 'B' }, 75: { negotiation: 'B' }, 12: { insight: 'B', command: 'C' }, 76: { combat: 'B' },
+    46: { insight: 'C', command: 'B' }, 77: { insight: 'C', negotiation: 'C' }, 9: { command: 'C', negotiation: 'C' },
+    78: { combat: 'B' },
+    51: { negotiation: 'C' }, 50: { combat: 'C' }, 79: { combat: 'C' }, 80: { insight: 'C' },
+    81: { insight: 'B' }, 98: { combat: 'C' }, 99: { combat: 'C' }, 100: { combat: 'C' },
+    82: { negotiation: 'C' }, 83: { command: 'B' }, 84: { combat: 'C' }, 101: { combat: 'C' },
+    102: { combat: 'C' }, 85: { command: 'C' }, 86: { command: 'C' }, 32: { negotiation: 'C' },
+    87: { combat: 'C' }, 47: { negotiation: 'C' }, 88: { combat: 'C' }, 89: { combat: 'C' },
+    103: { combat: 'C' }, 104: { combat: 'C' }, 45: { negotiation: 'C' }, 23: { negotiation: 'B' },
+    105: { combat: 'C' },
+    90: { combat: 'D' }, 41: { combat: 'D' }, 106: { combat: 'D' }, 43: { combat: 'D' },
+    44: { combat: 'D' }, 107: { combat: 'D' }, 42: { combat: 'D' }, 108: { combat: 'D' },
+    109: { combat: 'D' }, 91: { combat: 'D' }
+};
+
+const characterTraitRankValues = { D: 20, C: 40, B: 60, A: 80, S: 100 };
+Object.entries(characterTraitRankAssignments).forEach(([id, ranks]) => {
+    const profile = characterTraitAssignments[id];
+    if (!profile) return;
+    profile.traitRanks = ranks;
+    profile.traitScores = Object.fromEntries(Object.entries(ranks).map(([trait, rank]) => [
+        trait,
+        characterTraitRankValues[rank]
+    ]));
+});
+
+characterCatalog.forEach(character => {
+    const profile = characterTraitAssignments[character.id];
+    if (profile) Object.assign(character, profile);
+});
+
 // 해당 지역과 근교에 거점을 둔 인물만 지정합니다.
 // region이 없거나 null인 인물은 무작위 탐색으로만 만날 수 있습니다.
 const characterRegionAssignments = {
