@@ -3078,4 +3078,94 @@
         max-height: calc(100vh - 32px);
     }
 }
+/* 모바일 화면: 이벤트 창의 좌우 여백과 선택지 높이를 줄여 가로폭을 안정적으로 사용 */
+@media (max-width: 700px) {
+    html,
+    body,
+    .app,
+    .main-layout,
+    .content {
+        min-width: 0;
+        max-width: 100%;
+    }
 
+    .content {
+        padding: 14px 12px;
+    }
+
+    .action-modal {
+        align-items: center;
+        padding: 12px;
+        overflow-y: auto;
+    }
+
+    .action-modal-card,
+    .confirmed-event-card,
+    .world-map-card {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        max-height: calc(100dvh - 24px);
+        padding: 18px;
+    }
+
+    .confirmed-event-card h2,
+    .action-modal-card h2 {
+        font-size: 18px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .confirmed-event-body p {
+        margin-top: 10px;
+        font-size: 13px;
+        line-height: 1.75;
+        overflow-wrap: anywhere;
+    }
+
+    .confirmed-event-actions,
+    .combat-check-event .confirmed-event-actions {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        margin-top: 16px;
+    }
+
+    .event-choice-button {
+        min-height: 0;
+        padding: 13px 14px;
+        gap: 11px;
+    }
+
+    .event-choice-label {
+        font-size: 13px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+    }
+
+    .event-choice-reward {
+        padding-top: 9px;
+        gap: 8px;
+    }
+
+    .combat-check-team-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 380px) {
+    .content {
+        padding-right: 9px;
+        padding-left: 9px;
+    }
+
+    .action-modal {
+        padding: 8px;
+    }
+
+    .action-modal-card,
+    .confirmed-event-card,
+    .world-map-card {
+        max-height: calc(100dvh - 16px);
+        padding: 15px;
+    }
+}
