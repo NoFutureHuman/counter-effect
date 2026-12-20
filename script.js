@@ -19,13 +19,18 @@ function createCharacterInstance(characterId, acquiredTurn = 1) {
     };
 }
 
+const EPISODE_TWO_OVERFLOW_TURNS = 50;
+
 const game = {
     episode: 1,
     turn: 1,
     overflow: false,
+    episodeTwoTurns: 0,
     replacerThreat: false,
     gameOver: false,
     raidWarningPlayed: false,
+    hushinWarningPlayed: false,
+    qliphothOpeningPlayed: false,
     raidEnding: false,
 
     resources: {
@@ -89,27 +94,58 @@ const worldMapLocations = [
 ];
 
 const metaStorageKey = 'counterEffectMetaProgressV1';
+const headhuntTicketCosts = { SSR: 15, SR: 10, R: 5, N: 1, UR: 20 };
+const headhuntRarities = ['UR', 'SSR', 'SR', 'R', 'N'];
+const purificationUpgradeCosts = [10, 15, 20, 20, 20];
 const metaProgressDefaults = {
+    characterIdVersion: 4,
+    deferredCharacterProgress: {},
     alterium: 0,
     completedRuns: 0,
     endedRuns: 0,
     tutorialSeen: false,
-    upgrades: { funds: 0, eternium: 0, reputation: 0, information: 0, hope: 0, sigma: 0 },
+    upgrades: { funds: 0, eternium: 0, reputation: 0, information: 0, hope: 0, sigma: 0, purification: 0 },
     pendingPreservedCharacterId: null,
+    headhuntTickets: { SSR: 0, SR: 0, R: 0, N: 0, UR: 0 },
+    pendingHeadhuntIds: [],
     lastRunCharacterIds: [],
     discoveredCharacterIds: [],
     discoveredEventKeys: [],
+    bondRecords: {},
+    archiveUnlocks: [],
+    archiveTicketsClaimedForRun: false,
     lastRunResult: null,
     lastRunAlterium: 0
 };
 
 function loadMetaProgress() {
     try {
-        const stored = JSON.parse(localStorage.getItem(metaStorageKey) || 'null');
+        const raw = JSON.parse(localStorage.getItem(metaStorageKey) || 'null');
+        const stored = migrateCharacterIds(raw);
+        if (stored && stored !== raw) {
+            try {
+                localStorage.setItem(metaStorageKey, JSON.stringify(stored));
+            } catch (error) {
+                console.warn('변환한 인물 기록을 저장하지 못했습니다.', error);
+            }
+        }
+        const headhuntTickets = Object.fromEntries(headhuntRarities.map(rarity => [
+            rarity, Math.max(0, Math.floor(Number(stored?.headhuntTickets?.[rarity]) || 0))
+        ]));
+        const pendingHeadhuntIds = [...new Set([
+            ...(Array.isArray(stored?.pendingHeadhuntIds) ? stored.pendingHeadhuntIds : []),
+            ...(stored?.pendingPreservedCharacterId ? [stored.pendingPreservedCharacterId] : [])
+        ].map(Number).filter(Number.isFinite))];
         return {
             ...metaProgressDefaults,
             ...(stored || {}),
             upgrades: { ...metaProgressDefaults.upgrades, ...(stored?.upgrades || {}) },
+            headhuntTickets,
+            pendingHeadhuntIds,
+            bondRecords: stored?.bondRecords && typeof stored.bondRecords === 'object' && !Array.isArray(stored.bondRecords) ? stored.bondRecords : {},
+            archiveUnlocks: Array.isArray(stored?.archiveUnlocks) ? stored.archiveUnlocks.filter(value => [20, 40, 60, 80, 100].includes(value)) : [],
+            archiveTicketsClaimedForRun: stored?.archiveTicketsClaimedForRun === true,
+            pendingPreservedCharacterId: null,
             lastRunCharacterIds: Array.isArray(stored?.lastRunCharacterIds) ? stored.lastRunCharacterIds : [],
             discoveredEventKeys: Array.isArray(stored?.discoveredEventKeys) ? [...new Set(stored.discoveredEventKeys.filter(key => typeof key === 'string'))] : [],
             discoveredCharacterIds: [...new Set([
@@ -194,6 +230,199 @@ const confirmedEventDefinitions = [
         ]
     },
     {
+        id: 'episode-2-omen',
+        episode: 2,
+        type: 'collapse',
+        source: '하이브컨트롤',
+        collapseAt: 40,
+        title: '징조',
+        body: [
+            '세계 각지에서 미증유의 이상 현상이 관측되고 있습니다.',
+            '일련의 현상은 기존의 침식 재해와는 다른 양상을 보이고 있으며, 마왕의 개입 가능성이 제기되고 있습니다.',
+            '세계간의 경계가 불안정해지고 있습니다.',
+            '클리포트 게임의 개막이 임박한 것으로 판단됩니다.',
+            '철저한 대비가 필요합니다.'
+        ]
+    },
+    {
+        id: 'episode-2-arcadena-warning',
+        episode: 2,
+        type: 'collapse',
+        source: '하이브컨트롤',
+        collapseAt: 50,
+        title: '적대 차원 발견 - 제국 : 아르카데나',
+        body: [
+            '미확인 차원으로부터 적대 세력의 활동이 감지되었습니다.',
+            '해당 차원이 마왕의 세력권에 속해 있을 가능성이 높습니다.',
+            '상대 세력의 목적은 자세계의 재건으로 추측.',
+            '양측 세계의 존속 양립 가능성 0.02%로 측정.',
+            '클리포트 게임의 대비가 필요합니다.'
+        ]
+    },
+    {
+        id: 'episode-2-lucresia-battle',
+        episode: 2,
+        type: 'collapse',
+        fixed: true,
+        source: '하이브컨트롤',
+        collapseAt: 60,
+        title: '전초전 : 루크레시아',
+        body: [
+            '아르카데나 제국의 구원기사단이 무력 개입을 개시했습니다.',
+            '적대 개체 식별 완료.',
+            '구원기사단 소속, 부활의 성녀 루크레시아.',
+            '클리포트 게임의 유리를 점하는 것을 목표로 한 선제공격으로 판단됩니다.',
+            '즉각적인 대응이 필요합니다.',
+            '권장 전투력 : 4500, 최대 전대 2개'
+        ],
+        combatCheck: {
+            requiredPower: 4500,
+            maxTeams: 2,
+            causalityReward: 5,
+            failureCollapse: 3,
+            successMessage: '루크레시아와의 교전에서 승리했습니다.',
+            failureMessage: '루크레시아와의 교전에서 패배했습니다. 붕괴 위험도가 상승합니다.'
+        }
+    },
+    {
+        id: 'episode-2-charlotte-battle',
+        episode: 2,
+        type: 'collapse',
+        fixed: true,
+        source: '하이브컨트롤',
+        collapseAt: 65,
+        title: '전초전 : 살롯 마르티네즈',
+        body: [
+            '구원기사단에 의해 노바급 리액터가 탈취되었습니다.',
+            '적대 세력의 미확인 시설 가동 움직임을 감지.',
+            '해당 시설에서 대규모 차원 변동이 관측되고 있습니다.',
+            '적대 개체 식별명 - 샬롯 마르티네즈.',
+            '차원 변동률이 통상적인 관측 범위를 벗어나고 있습니다.',
+            '철저히 준비 후, 신속히 시설의 가동을 저지하십시오.'
+        ],
+        combatCheck: {
+            requiredPower: 3000,
+            maxTeams: 1,
+            allowDefer: true,
+            nextStageId: 'episode-2-hushin-battle',
+            gameOverOnFailure: true,
+            successMessage: '시설의 가동을 저지했습니다.',
+            failureMessage: '시설의 가동을 저지하지 못했습니다.'
+        }
+    },
+    {
+        id: 'episode-2-hushin-battle',
+        episode: 2,
+        type: 'collapse',
+        fixed: true,
+        source: '하이브컨트롤',
+        title: '허신 강림',
+        body: [
+            '시설의 파괴가 확인되었습니다.',
+            '경고. 차원 변동의 임계점 돌파를 확인.',
+            '현 세계의 물리법칙에 심각한 이상이 발생하고 있습니다.',
+            '미확인 침식체 출현.',
+            '개체 측정중...',
+            '측정 완료.',
+            '개체 분류 - 제 6종 신성침식체.',
+            '개체 식별명 - 허신.',
+            '세계선의 존속을 위협하는 개체입니다.',
+            '최우선 섬멸 대상으로 지정합니다.'
+        ],
+        combatCheck: {
+            requiredPower: 15000,
+            maxTeams: 4,
+            allowDefer: false,
+            gameOverOnFailure: true,
+            causalityReward: 5,
+            successMessage: '허신을 섬멸했습니다.',
+            failureMessage: '허신과의 교전에서 패배했습니다.'
+        }
+    },
+    {
+        id: 'episode-2-arcadena-war-first',
+        episode: 2,
+        type: 'collapse',
+        fixed: true,
+        source: '하이브컨트롤',
+        collapseAt: 70,
+        title: '전면전 : 구원 기사단',
+        body: [
+            '현 세계선과 아르카데나 간의 경계가 소실되고 있습니다.',
+            '적대 차원으로부터 대규모 병력 이동이 감지.',
+            '적대 세력 식별명 - 구원기사단',
+            '마왕 네헤모트의 존재를 확인했습니다.',
+            '클리포트 게임의 개막을 확인.',
+            '양측 세계 존속의 양립 가능성, 0%로 재측정.',
+            '현 시간부로 관리국의 모든 가용 전력을 동원합니다.',
+            '연전이 시작됩니다. 출격 전대 편성을 확인하십시오.',
+            '1차전 : 루크레시아 / 샬롯 마르티네즈 · 권장 전투력 12000 · 최대 전대 3개'
+        ],
+        combatCheck: {
+            requiredPower: 12000, maxTeams: 3, allowDefer: true,
+            nextStageId: 'episode-2-arcadena-war-second', gameOverOnFailure: true,
+            causalityReward: 1,
+            successMessage: '1차전에서 승리했습니다. 알렌 버밍엄이 전장에 진입합니다.',
+            failureMessage: '1차전에서 패배했습니다. 관리국의 방어선이 붕괴합니다.'
+        }
+    },
+    {
+        id: 'episode-2-arcadena-war-second',
+        episode: 2, type: 'collapse', fixed: true, source: '하이브컨트롤',
+        title: '2차전 : 알렌 버밍엄',
+        body: [
+            '구원기사단의 후속 병력이 전장에 진입했습니다.',
+            '적대 개체 식별명 - 알렌 버밍엄.',
+            '권장 전투력 9000 · 최대 전대 2개',
+            '연전이 진행 중입니다. 전투를 취소할 수 없습니다.'
+        ],
+        combatCheck: {
+            requiredPower: 9000, maxTeams: 2, allowDefer: false,
+            nextStageId: 'episode-2-arcadena-war-third', gameOverOnFailure: true,
+            causalityReward: 2,
+            successMessage: '알렌 버밍엄을 격퇴했습니다.',
+            failureMessage: '알렌 버밍엄과의 교전에서 패배했습니다.'
+        }
+    },
+    {
+        id: 'episode-2-arcadena-war-third',
+        episode: 2, type: 'collapse', fixed: true, source: '하이브컨트롤',
+        title: '3차전 : 클라레스 엘 아르카데나',
+        body: [
+            '적대 개체 식별명 - 클라레스 엘 아르카데나.',
+            '구원기사단의 핵심 전력이 접근하고 있습니다.',
+            '권장 전투력 10000 · 최대 전대 2개',
+            '연전이 진행 중입니다. 전투를 취소할 수 없습니다.'
+        ],
+        combatCheck: {
+            requiredPower: 10000, maxTeams: 2, allowDefer: false,
+            nextStageId: 'episode-2-arcadena-war-final', gameOverOnFailure: true,
+            causalityReward: 2,
+            successMessage: '클라레스 엘 아르카데나를 격퇴했습니다.',
+            failureMessage: '클라레스 엘 아르카데나와의 교전에서 패배했습니다.'
+        }
+    },
+    {
+        id: 'episode-2-arcadena-war-final',
+        episode: 2, type: 'collapse', fixed: true, source: '하이브컨트롤',
+        title: '최종전 : 마왕 - 네헤모트 레이',
+        body: [
+            '구원기사단의 주요 전력 무력화를 확인했습니다.',
+            '적대 차원의 최심부에서 막대한 규모의 침식파가 관측되고 있습니다.',
+            '적대 개체 식별명: 마왕 네헤모트 - 레이.',
+            '해당 개체의 무력화가 클리포트 게임의 종결을 위한 최종 조건으로 판단됩니다.',
+            '관리국의 모든 인과는 이 순간을 위해 축적되었습니다.',
+            '건투를 빕니다.',
+            '권장 전투력 6500 · 최대 전대 1개'
+        ],
+        combatCheck: {
+            requiredPower: 6500, maxTeams: 1, allowDefer: false, gameOverOnFailure: true,
+            causalityReward: 5,
+            successMessage: '마왕 네헤모트를 무력화했습니다. 클리포트 게임이 종결됩니다.',
+            failureMessage: '네헤모트와의 최종 교전에서 패배했습니다.'
+        }
+    },
+    {
         id: 'episode-1-overflow',
         type: 'turn',
         source: '하이브컨트롤',
@@ -203,6 +432,17 @@ const confirmedEventDefinitions = [
             '세계선 안정화 한계를 넘어섰습니다.',
             '격리와 복구 절차가 연쇄적으로 밀리며 현재 대응 체계에 오버플로우가 발생했습니다.',
             '세계선이 흔들리기 시작합니다. 붕괴위험이 상승하고 있습니다. 대비가 필요합니다.'
+        ]
+    },
+    {
+        id: 'episode-2-overflow',
+        type: 'turn',
+        source: '하이브컨트롤',
+        title: '[OVERFLOW] 세계선 임계점 도달',
+        body: [
+            '에피소드 2 진입 후 세계선 안정화 한계에 도달했습니다.',
+            '관리국 대응 체계에 오버플로우가 발생했습니다.',
+            '세계선의 변동이 증가하고 있습니다. 대비가 필요합니다.'
         ]
     },
     {
@@ -518,7 +758,7 @@ const fieldMeritEvent = goodRandomEventDefinitions.find(event => event.title ===
 if (fieldMeritEvent) {
     fieldMeritEvent.buildChoices = () => {
         const choices = [...fieldMeritEvent.choices];
-        if (game.characters.some(character => character.id === 96)) {
+        if (game.characters.some(character => character.id === 97)) {
             choices.push({
                 label: '이지수에게 민간 대피 브리핑을 맡긴다',
                 result: '이지수가 현장을 안정시켜 주민 신뢰와 보급을 확보했습니다.',
@@ -609,7 +849,7 @@ neutralRandomEventDefinitions.push({
         const teams = game.teams.filter(team => game.characters.some(character => character.teamId === team.id));
         const teamChoices = teams.map(team => {
             const members = game.characters.filter(character => character.teamId === team.id);
-            const power = getTeamCombatPower(members).total;
+            const power = getOperationalTeamPower(team).total;
             return {
                 label: `${team.name} 투입 · 전투력 ${power}`,
                 result: '긴급 작전 판정이 끝났습니다.',
@@ -759,7 +999,7 @@ goodRandomEventDefinitions.push({
     ],
     buildChoices() {
         const choices = [...this.choices];
-        if (game.characters.some(character => character.id === 94)) {
+        if (game.characters.some(character => character.id === 95)) {
             choices.push({ label: '엘리스가 서명 패턴을 판독한다', result: '엘리스가 블랙박스의 숨겨진 기록을 복원했습니다.', previewText: '엘리스 보유 시 등장 · 정보 +20, 평판 +10', effects: [{ resource: 'information', amount: 20 }, { resource: 'reputation', amount: 10 }] });
         }
         return choices;
@@ -934,9 +1174,9 @@ function updateOperationsNotification() {
 
 const personnelTypeLabels = { counter: '카운터', soldier: '솔저', mechanic: '메카닉' };
 const characterTraitLabels = {
-    combat: '전투', insight: '통찰', command: '지휘', negotiation: '교섭'
+    combat: '전투', insight: '통찰', command: '지휘', negotiation: '교섭',
+    handiness: '손재주', management: '경영', intelligence: '첩보', exploration: '탐색'
 };
-const traitRankScoreLabels = { 20: 'D', 40: 'C', 60: 'B', 80: 'A', 100: 'S' };
 
 const randomEventPoolLimits = { good: 10, neutral: 10, bad: 10 };
 const randomEventRewardMultiplier = 2.5;
@@ -1006,32 +1246,27 @@ goodRandomEventDefinitions.splice(0, goodRandomEventDefinitions.length,
     },
     {
         title: '봉쇄선의 돌파구',
-        body: ['침식체 무리가 임시 봉쇄선을 밀어붙이고 있습니다. 전투 경험이 있는 인원을 투입하면 통로를 되찾을 수 있지만, 실패하면 방어선이 더 후퇴할 수 있습니다.', '누구에게 맡기시겠습니까?'],
+        body: ['침식체 무리가 임시 봉쇄선을 밀어붙이고 있습니다. 보유 인원의 특성에 맞춰 전투 또는 현장 복구를 맡길 수 있습니다.'],
         buildChoices() {
-            const specialists = getTraitCharacters('combat');
             return [
-                ...(specialists.length ? [createTraitSelectionChoice('combat', {
-                    successMessage: '{name}이(가) 침식체 선봉을 격파해 회수 통로를 확보했습니다.',
-                    failureMessage: '{name}의 돌파 시도가 막혀 봉쇄선이 흔들렸습니다.',
-                    successEffects: [{ resource: 'eternium', amount: 35 }, { resource: 'reputation', amount: 10 }],
-                    failureEffects: [{ resource: 'collapse', amount: 2 }]
-                })] : []),
+                ...buildTraitSelectionChoices([
+                    { trait: 'combat', label: '전투 인원을 투입해 침식체를 밀어낸다', result: '{name}이(가) 침식체 선봉을 격파해 회수 통로를 확보했습니다.', effects: [{ resource: 'eternium', amount: 45 }, { resource: 'reputation', amount: 15 }] },
+                    { trait: 'handiness', label: '손재주 인원에게 봉쇄 장비를 복구시킨다', result: '{name}이(가) 봉쇄 장비를 복구해 현장을 정비했습니다.', effects: [{ resource: 'funds', amount: 45 }, { resource: 'eternium', amount: 20 }] }
+                ]),
                 { label: '전대를 철수시키고 방어선을 재정비한다', result: '통로 확보를 포기하고 방어선을 재정비했습니다.', effects: [{ resource: 'funds', amount: -10 }] }
             ];
         }
     },
     {
         title: '관측망에 남은 잔향',
-        body: ['관측망에 동일한 구조 신호가 여러 세계선에서 반복해서 나타납니다. 신호의 불일치를 짚어내면 붕괴의 근원을 추적할 수 있습니다.', '누구에게 분석을 맡기시겠습니까?'],
+        body: ['관측망에 동일한 구조 신호가 여러 세계선에서 반복해서 나타납니다. 통찰, 탐색, 첩보 특성을 활용해 서로 다른 방식으로 흔적을 추적할 수 있습니다.'],
         buildChoices() {
-            const specialists = getTraitCharacters('insight');
             return [
-                ...(specialists.length ? [createTraitSelectionChoice('insight', {
-                    successMessage: '{name}이(가) 신호의 위장 패턴을 밝혀 불안정 분기를 특정했습니다.',
-                    failureMessage: '{name}이(가) 신호를 추적했지만 잔향이 관측망에 역류했습니다.',
-                    successEffects: [{ resource: 'collapse', amount: -2 }, { resource: 'funds', amount: 15 }],
-                    failureEffects: [{ resource: 'collapse', amount: 2 }]
-                })] : []),
+                ...buildTraitSelectionChoices([
+                    { trait: 'insight', label: '통찰로 신호의 위장 패턴을 분석한다', result: '{name}이(가) 신호의 위장 패턴을 밝혀 불안정 분기를 특정했습니다.', effects: [{ resource: 'collapse', amount: -3 }, { resource: 'funds', amount: 20 }] },
+                    { trait: 'exploration', label: '탐색 인원을 보내 신호 발생 지점을 찾는다', result: '{name}이(가) 신호 발생 지점을 찾아 잔류 물자와 기록을 회수했습니다.', effects: [{ resource: 'information', amount: 30 }, { resource: 'eternium', amount: 35 }] },
+                    { trait: 'intelligence', label: '첩보 인원으로 신호 발신자를 역추적한다', result: '{name}이(가) 발신 경로를 추적해 유효한 정보를 확보했습니다.', effects: [{ resource: 'information', amount: 35 }, { resource: 'reputation', amount: 15 }] }
+                ]),
                 { label: '신호를 격리하고 분석을 보류한다', result: '관측망을 격리하고 추가 분석을 보류했습니다.', effects: [] }
             ];
         }
@@ -1081,37 +1316,28 @@ neutralRandomEventDefinitions.splice(0, neutralRandomEventDefinitions.length,
     },
     {
         title: '혼란에 빠진 대피선단',
-        body: ['서로 다른 관제 지시가 대피선단에 전달되어 함선들이 좁은 항로에 몰렸습니다. 지휘 경험자가 대열을 정리하면 충돌과 추가 피해를 막을 수 있습니다.', '누구에게 지휘를 맡기시겠습니까?'],
+        body: ['서로 다른 관제 지시가 대피선단에 전달되어 함선들이 좁은 항로에 몰렸습니다. 지휘·경영·탐색 특성에 따라 선단을 정리하고 보급 손실을 줄일 수 있습니다.'],
         buildChoices() {
-            const specialists = getTraitCharacters('command');
             return [
-                ...(specialists.length ? [createTraitSelectionChoice('command', {
-                    successMessage: '{name}이(가) 대피선단의 지휘권을 정리해 안전 항로로 유도했습니다.',
-                    failureMessage: '{name}의 지시가 혼선에 묻혀 대피가 지연됐습니다.',
-                    successEffects: [{ resource: 'reputation', amount: 30 }, { resource: 'funds', amount: 10 }],
-                    failureEffects: [{ resource: 'reputation', amount: -10 }]
-                })] : []),
+                ...buildTraitSelectionChoices([
+                    { trait: 'command', label: '지휘 인원에게 선단 정리를 맡긴다', result: '{name}이(가) 대피선단을 안전 항로로 유도해 신뢰를 얻었습니다.', effects: [{ resource: 'reputation', amount: 35 }, { resource: 'funds', amount: 15 }] },
+                    { trait: 'management', label: '경영 인원에게 보급과 수송 순서를 조정시킨다', result: '{name}이(가) 적재와 수송 순서를 조정해 운영 자금을 확보했습니다.', effects: [{ resource: 'funds', amount: 60 }] },
+                    { trait: 'exploration', label: '탐색 인원으로 안전한 우회 항로를 찾는다', result: '{name}이(가) 안전 항로를 찾아 구조 물자와 현장 정보를 가져왔습니다.', effects: [{ resource: 'eternium', amount: 35 }, { resource: 'information', amount: 20 }] }
+                ]),
                 { label: '이터니움 15를 투입해 관리국 보급선을 우회시킨다', result: '이터니움을 소모해 대피 항로를 비웠습니다.', effects: [{ resource: 'eternium', amount: -15 }] },
-                ...(!specialists.length ? [{
-                    label: '지휘 인원이 없어 선단을 철수시킨다',
-                    result: '지휘 가능한 인원이 없어 대피선단을 철수시켰습니다. 혼란이 이어져 붕괴율이 상승했습니다.',
-                    effects: [{ resource: 'collapse', amount: 1 }]
-                }] : [])
             ];
         }
     },
     {
         title: '중립 수송대의 통행 협상',
-        body: ['중립 수송대가 관리국 구역을 통과하려 합니다. 통행 조건을 둘러싸고 의견이 엇갈리지만, 협상을 통해 서로 필요한 조건을 조정할 여지는 남아 있습니다.', '누구에게 협상을 맡기시겠습니까?'],
+        body: ['중립 수송대가 관리국 구역을 통과하려 합니다. 교섭·경영·첩보 특성으로 각각 계약, 운영, 정보 확보를 시도할 수 있습니다.'],
         buildChoices() {
-            const specialists = getTraitCharacters('negotiation');
             return [
-                ...(specialists.length ? [createTraitSelectionChoice('negotiation', {
-                    successMessage: '{name}이(가) 수송대와 통행 협상을 성사시켰습니다.',
-                    failureMessage: '{name}의 협상이 결렬되어 수송대가 항로를 떠났습니다.',
-                    successEffects: [{ resource: 'funds', amount: 35 }, { resource: 'reputation', amount: 15 }],
-                    failureEffects: [{ resource: 'funds', amount: -10 }]
-                })] : []),
+                ...buildTraitSelectionChoices([
+                    { trait: 'negotiation', label: '교섭 인원에게 통행 계약을 맡긴다', result: '{name}이(가) 수송대와 계약을 성사시켰습니다.', effects: [{ resource: 'funds', amount: 60 }, { resource: 'reputation', amount: 20 }] },
+                    { trait: 'management', label: '경영 인원에게 물자 교환을 제안한다', result: '{name}이(가) 물자 배분을 조정해 거래 수익을 확보했습니다.', effects: [{ resource: 'funds', amount: 60 }] },
+                    { trait: 'intelligence', label: '첩보 인원으로 수송대의 요구를 파악한다', result: '{name}이(가) 수송대의 실제 수요를 파악해 정보를 얻었습니다.', effects: [{ resource: 'information', amount: 30 }, { resource: 'reputation', amount: 15 }] }
+                ]),
                 { label: '조건이 맞지 않아 협상을 종료한다', result: '수송대와의 협상을 종료했습니다.', effects: [] }
             ];
         }
@@ -1198,11 +1424,12 @@ function getRandomEventChoices(event) {
         ? event.buildChoices()
         : event.choices || [];
     return sourceChoices
-        .filter(choice => !containsPositiveInformation(choice))
+        .filter(choice => !containsPositiveInformation(choice) || Boolean(choice.traitCharacterSelection))
         .map(choice => {
+            const preserveAmounts = event.preserveAmounts || choice.preserveAmounts;
             const choiceForScaling = { ...choice };
             delete choiceForScaling.followUpEvent;
-            const normalized = event.preserveAmounts
+            const normalized = preserveAmounts
                 ? choiceForScaling
                 : scaleRandomEventEffectValue(choiceForScaling);
             if (choice.followUpEvent) normalized.followUpEvent = choice.followUpEvent;
@@ -1223,7 +1450,7 @@ function getRandomEventChoices(event) {
                 originalCosts.forEach(cost => {
                     const label = randomEventResourceLabels[cost.resource] || cost.resource;
                     const oldText = `${label} ${Math.abs(cost.amount)}`;
-                    const adjustedCost = event.preserveAmounts ? cost.amount : scaleRandomEventEffectValue(cost).amount;
+                    const adjustedCost = preserveAmounts ? cost.amount : scaleRandomEventEffectValue(cost).amount;
                     const newText = `${label} ${Math.abs(adjustedCost)}`;
                     normalized[field] = normalized[field].replaceAll(oldText, newText);
                 });
@@ -1235,13 +1462,8 @@ function getRandomEventChoices(event) {
                 return `${label} ${effect.amount > 0 ? '+' : ''}${effect.amount}${unit}`;
             }).join(' · ');
             const check = normalized.probabilityCheck;
-            const traitCheck = normalized.traitCheck;
             if (normalized.traitCharacterSelection) {
-                normalized.previewText = `${characterTraitLabels[normalized.traitCharacterSelection.trait]} 특성 인물을 선택해 판정`;
-            } else if (traitCheck) {
-                const successOutcome = summarize(traitCheck.successEffects) || '성공 효과 없음';
-                const failureOutcome = summarize(traitCheck.failureEffects) || '실패 효과 없음';
-                normalized.previewText = `${traitCheck.characterName} · ${characterTraitLabels[traitCheck.trait]} ${traitCheck.rank}랭크 · 성공 확률 ${traitCheck.score}% · 성공 시 ${successOutcome} · 실패 시 ${failureOutcome}`;
+                normalized.previewText = `${characterTraitLabels[normalized.traitCharacterSelection.trait]} 특성 인원 선택 · ${summarize(normalized.traitCharacterSelection.effects) || '자원 변동 없음'}`;
             } else if (check) {
                 const costs = summarize([
                     ...(normalized.effects || []).filter(effect => effect.amount < 0),
@@ -1303,22 +1525,38 @@ const randomEventPools = {
 };
 
 function getTurnEventProbabilities(completedTurn = game.turn) {
-    const episodeOne = game.episode === 1;
-    const turnIncrease = episodeOne ? Math.floor(completedTurn / 5) * 5 : 0;
-    const collapseIncrease = episodeOne && game.resources.collapse >= 15 ? 10 : 0;
+    // 에피소드별 기본 확률을 먼저 계산하고 인물 효과를 마지막에 적용합니다.
+    const base = { good: 65, neutral: 30, bad: 5 };
+    if (game.episode === 1) {
+        const turnIncrease = Math.floor(completedTurn / 5) * 5;
+        const collapseIncrease = game.resources.collapse >= 15 ? 10 : 0;
+        const increase = Math.min(base.good, turnIncrease + collapseIncrease);
+        base.good -= increase;
+        base.bad += increase;
+    }
     const passiveBadBonus = game.characters.reduce((total, character) => {
         const passive = characterCatalog.find(entry => entry.id === character.id)?.passives;
         return total + (passive?.badEventChanceBonus || 0);
     }, 0);
-    const bad = Math.min(70, 5 + turnIncrease + collapseIncrease + passiveBadBonus);
-    return { good: 65 - (bad - 5), neutral: 30, bad };
+    const bonus = Math.min(base.good, Math.max(0, passiveBadBonus));
+    return { good: base.good - bonus, neutral: base.neutral, bad: base.bad + bonus };
 }
 
 function getRandomEventOccurrenceChance(completedTurn = game.turn) {
-    const overflowStarted = game.episode === 1 && (game.overflow || completedTurn >= 40);
+    if (game.episode === 2) {
+        if (!game.overflow) return 50;
+        const overflowTurnCount = Math.max(1, game.episodeTwoTurns - EPISODE_TWO_OVERFLOW_TURNS + 1);
+        return Math.min(100, 50 + overflowTurnCount * 5);
+    }
+    const overflowTurn = getOverflowTurn();
+    const overflowStarted = game.episode === 1 && (game.overflow || completedTurn >= overflowTurn);
     if (!overflowStarted) return 50;
-    const overflowTurnCount = Math.max(1, completedTurn - 39);
+    const overflowTurnCount = Math.max(1, completedTurn - overflowTurn + 1);
     return Math.min(100, 50 + overflowTurnCount * 5);
+}
+
+function getOverflowTurn() {
+    return 40 + (game.characters.some(character => character.id === 133) ? 5 : 0);
 }
 
 function drawTurnEvent(completedTurn) {
@@ -1440,26 +1678,29 @@ function changeCausality(amount) {
 }
 
 
-function changeCollapse(amount) {
+function changeCollapse(amount, { event = false } = {}) {
     if (!Number.isFinite(amount)) {
         console.warn('붕괴율 변경량은 유효한 숫자여야 합니다.');
         return false;
     }
 
+    if (event && amount > 0 && game.characters.some(character => character.id === 133)) {
+        amount = Math.ceil(amount * 0.5);
+    }
     const previousCollapse = game.resources.collapse;
     game.resources.collapse = Math.min(
         100,
         Math.max(0, game.resources.collapse + amount)
     );
 
-    if (!game.replacerThreat && previousCollapse < 15 && game.resources.collapse >= 15) {
+    if (game.episode === 1 && !game.replacerThreat && previousCollapse < 15 && game.resources.collapse >= 15) {
         game.replacerThreat = true;
     }
 
     updateUI();
 
     confirmedEventDefinitions
-        .filter(event => Number.isFinite(event.collapseAt)
+        .filter(event => (event.episode || 1) === game.episode && Number.isFinite(event.collapseAt)
             && previousCollapse < event.collapseAt
             && game.resources.collapse >= event.collapseAt)
         .forEach(queueConfirmedEvent);
@@ -1520,10 +1761,19 @@ function applyCharacterAcquisitionEffects(character) {
 }
 
 function applyCharacterTurnPassives() {
+    applyTeamupTurnEffects();
+    if (hasArchiveReward(40)) {
+        changeResource('funds', 10);
+        changeResource('eternium', 10);
+    }
     game.characters.forEach(character => {
         const acquiredTurn = character.acquiredTurn ?? 1;
         if (acquiredTurn >= game.turn) return;
 
+        if (isAwakeningForm(character.id) && getBondLevel(character.id) >= 5) {
+            changeResource('funds', 5);
+            changeResource('eternium', 5);
+        }
         const passives = characterCatalog.find(entry => entry.id === character.id)?.passives;
         if (!passives) return;
         const passiveResources = [
@@ -1550,7 +1800,7 @@ function applyActiveEventEffects() {
             if (effect.delayTurns > 0) return;
         }
         (effect.effects || []).forEach(change => {
-            if (change.resource === 'collapse') changeCollapse(change.amount);
+            if (change.resource === 'collapse') changeCollapse(change.amount, { event: true });
             else if (change.resource === 'causality') changeCausality(change.amount);
             else changeResource(change.resource, change.amount);
         });
@@ -1595,12 +1845,24 @@ function renderSituationReport() {
         });
     }
 
+    if (game.episode >= 2) {
+        reports.push({
+            tag: 'EPISODE 02',
+            danger: false,
+            title: '에피소드 1 클리어',
+            text: '리플레이서 신디케이트 전면전이 종료되었습니다.<br>'
+                + (game.overflow ? `오버플로우 발동 · 진입 후 ${game.episodeTwoTurns}턴 경과`
+                    : `2부 진입 후 ${game.episodeTwoTurns || 0}턴 경과 · 오버플로우까지 ${Math.max(0, EPISODE_TWO_OVERFLOW_TURNS - (game.episodeTwoTurns || 0))}턴`),
+            settlement: true
+        });
+    }
     reportContent.classList.toggle('stacked', reports.length > 1);
     reportContent.innerHTML = reports.map(report => `
         <article class="report-entry" ${report.overflow ? 'data-situation-overflow' : ''}>
             <div class="report-tag${report.danger ? ' danger' : ''}">${escapeHTML(report.tag)}</div>
             <h3 class="report-title">${escapeHTML(report.title)}</h3>
             <p class="report-text">${report.text}</p>
+            ${report.settlement ? '<button type="button" class="secondary-button" data-settle-run>회차 종료 및 정산</button>' : ''}
         </article>
     `).join('');
 
@@ -1658,6 +1920,7 @@ function updateUI() {
             valueElement.textContent = `${value} / ${maxValue}`;
         }
     }
+    if (currentPage === 'information') renderInformation();
 }
 
 
@@ -1667,7 +1930,9 @@ function advanceGameTurn({ progressResearch = true } = {}) {
 
     return batchConfirmedEvents(() => {
         const completedTurn = game.turn;
+        const sidequestChanges = advanceAutomaticSidequests();
         game.turn += 1;
+        if (sidequestChanges.length) showActionToast('서브 퀘스트 진행', sidequestChanges);
         expireActiveOperations();
 
         if (completedTurn % 3 === 0) {
@@ -1675,9 +1940,18 @@ function advanceGameTurn({ progressResearch = true } = {}) {
         }
 
         applyCharacterTurnPassives();
+        const sidequestTurnChanges = applySidequestTurnEffects();
+        if (sidequestTurnChanges.length) showActionToast('서브 퀘스트 매 턴 보상', sidequestTurnChanges);
         applyActiveEventEffects();
 
-        if (game.episode === 1 && completedTurn >= 40) {
+        let episodeTwoOverflowTriggered = false;
+        if (game.episode === 2) {
+            game.episodeTwoTurns = (game.episodeTwoTurns || 0) + 1;
+            if (!game.overflow && game.episodeTwoTurns >= EPISODE_TWO_OVERFLOW_TURNS) {
+                game.overflow = true;
+                episodeTwoOverflowTriggered = true;
+            }
+        } else if (game.episode === 1 && completedTurn >= getOverflowTurn()) {
             game.overflow = true;
         }
 
@@ -1696,6 +1970,10 @@ function advanceGameTurn({ progressResearch = true } = {}) {
 
         updateUI();
 
+        if (currentPage === 'sortie') {
+            const openSidequest = document.querySelector('#page-view [data-sidequest-detail]');
+            if (openSidequest) renderSidequestDetail(openSidequest.dataset.sidequestDetail);
+        }
         if (currentPage === 'technology') {
             renderTechnology();
         }
@@ -1709,10 +1987,12 @@ function advanceGameTurn({ progressResearch = true } = {}) {
             renderOperations();
         }
 
-        const confirmedEvent = confirmedEventDefinitions.find(event =>
-            event.afterTurn === completedTurn
-            && !game.confirmedEvents.includes(event.id)
-        );
+        const confirmedEvent = confirmedEventDefinitions.find(event => {
+            if (game.confirmedEvents.includes(event.id)) return false;
+            if (event.id === 'episode-2-overflow') return episodeTwoOverflowTriggered;
+            return game.episode === 1
+                && (event.id === 'episode-1-overflow' ? getOverflowTurn() : event.afterTurn) === completedTurn;
+        });
 
         const randomEvent = drawTurnEvent(completedTurn);
         if (randomEvent) {
@@ -1770,6 +2050,8 @@ function showNextConfirmedEvent() {
         const battleSeriesPriority = event => {
             if (event?.gameOver) return -2;
             if (event?.id === 'replacer-syndicate-war-queen' || event?.id === 'replacer-syndicate-war-king') return -1;
+            if (['episode-2-arcadena-war-second', 'episode-2-arcadena-war-third',
+                'episode-2-arcadena-war-final'].includes(event?.id)) return -1;
             return confirmedEventPriority[event?.type] ?? Number.MAX_SAFE_INTEGER;
         };
         const firstPriority = battleSeriesPriority(firstEvent);
@@ -1790,13 +2072,104 @@ function showNextConfirmedEvent() {
 
 let raidWarningPromise = null;
 
-function playRaidOverlay({ sequence = 'intro', warningDuration = 3000, titleDuration = 1900, clearDuration = 1500, subtitle = 'CRITICAL THREAT DETECTED' } = {}) {
+function playQliphothSequence({ clear = false } = {}) {
+    if (raidWarningPromise) return raidWarningPromise;
+    const overlay = document.getElementById('raid-warning-overlay');
+    const app = document.querySelector('.app');
+    if (!overlay || !app) return Promise.resolve();
+
+    const scenes = document.createElement('div');
+    scenes.className = 'qliphoth-scenes';
+    scenes.innerHTML = `
+        <section class="qliphoth-scene qliphoth-report">
+            <small>HIVE CONTROL — CRITICAL REPORT</small>
+            <h2>세계 간 경계 소실 확인</h2>
+            <p>외부 차원과의 연결을 감지했습니다.</p>
+        </section>
+        <section class="qliphoth-scene qliphoth-announcement">
+            <div class="qliphoth-rule" aria-hidden="true">◆</div>
+            <h2>QLIPHOTH GAME</h2>
+            <p>COMMENCE</p>
+            <div class="qliphoth-rule qliphoth-rule-bottom" aria-hidden="true"></div>
+        </section>
+        <section class="qliphoth-scene qliphoth-operation">
+            <small>클리포트 게임</small>
+            <h2>구원기사단 전면전</h2>
+            <p>아르카데나 제국</p>
+        </section>
+        <section class="qliphoth-scene qliphoth-cut-scene" aria-label="클리포트 게임 종결">
+            <div class="qliphoth-cut-copy" aria-hidden="true">
+                <div class="qliphoth-cut-upper">QLIPHOTH GAME</div>
+                <div class="qliphoth-cut-lower">QLIPHOTH GAME</div>
+                <p>클리포트 게임</p>
+            </div>
+            <i class="qliphoth-slash qliphoth-slash-long" aria-hidden="true"></i>
+            <i class="qliphoth-slash qliphoth-slash-short" aria-hidden="true"></i>
+        </section>
+        <section class="qliphoth-scene qliphoth-complete">
+            <small>HIVE CONTROL</small>
+            <h2>OPERATION COMPLETE</h2>
+            <p>클리포트 게임 종결</p>
+            <div>EPISODE 02 — CLEAR</div>
+        </section>`;
+    const inertStates = [...document.body.children].filter(el => el !== overlay).map(el => [el, el.inert]);
+    const previousAriaHidden = app.getAttribute('aria-hidden');
+    const previousOverflow = document.body.style.overflow;
+    overlay.append(scenes);
+    overlay.classList.add('qliphoth-sequence', 'active');
+    overlay.hidden = false;
+    overlay.setAttribute('aria-hidden', 'false');
+    app.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = 'hidden';
+    inertStates.forEach(([el]) => { el.inert = true; });
+    const phases = clear
+        ? [['cut-ready', 420], ['cut-long', 260], ['cut-short', 200], ['cut-break', 360], ['complete', 1800]]
+        : [['report', 1400], ['noise', 450], ['announce', 1700], ['operation', 1600]];
+    raidWarningPromise = new Promise(resolve => {
+        const next = index => {
+            if (index < phases.length) {
+                overlay.dataset.qliphothPhase = phases[index][0];
+                window.setTimeout(() => next(index + 1), phases[index][1]);
+                return;
+            }
+            overlay.classList.add('ending-out');
+            window.setTimeout(() => {
+                scenes.remove();
+                delete overlay.dataset.qliphothPhase;
+                overlay.classList.remove('qliphoth-sequence', 'active', 'ending-out');
+                overlay.hidden = true;
+                overlay.setAttribute('aria-hidden', 'true');
+                inertStates.forEach(([el, value]) => { el.inert = value; });
+                if (previousAriaHidden === null) app.removeAttribute('aria-hidden');
+                else app.setAttribute('aria-hidden', previousAriaHidden);
+                document.body.style.overflow = previousOverflow;
+                raidWarningPromise = null;
+                resolve();
+            }, 320);
+        };
+        next(0);
+    });
+    return raidWarningPromise;
+}
+
+function playRaidOverlay({
+    sequence = 'intro', warningDuration = 3000, titleDuration = 1900, clearDuration = 1500,
+    subtitle = 'CRITICAL THREAT DETECTED', warningText = 'WARNING', card = null
+} = {}) {
     if (raidWarningPromise) return raidWarningPromise;
 
     const overlay = document.getElementById('raid-warning-overlay');
     const subtitleElement = overlay?.querySelector('.raid-warning-subtitle');
     const content = overlay?.querySelector('.raid-warning-content');
     const titleCard = overlay?.querySelector('.raid-title-card');
+    const warningTitle = overlay?.querySelector('.raid-warning-title');
+    const cardFields = [
+        titleCard?.querySelector('.raid-title-episode'), titleCard?.querySelector('h2'),
+        titleCard?.querySelector('p'), titleCard?.querySelector('.raid-title-threat')
+    ];
+    const originalCardText = cardFields.map(field => field?.textContent);
+    const originalWarningText = warningTitle?.textContent;
+    const originalWarningData = warningTitle?.dataset.text;
     const clearScreen = overlay?.querySelector('.raid-clear-screen');
     const app = document.querySelector('.app');
     if (!overlay || !app) return Promise.resolve();
@@ -1807,6 +2180,35 @@ function playRaidOverlay({ sequence = 'intro', warningDuration = 3000, titleDura
     const previousAriaHidden = app.getAttribute('aria-hidden');
     const previousOverflow = document.body.style.overflow;
     if (subtitleElement) subtitleElement.textContent = subtitle;
+    if (warningTitle) {
+        warningTitle.textContent = warningText;
+        warningTitle.dataset.text = warningText;
+    }
+    if (card) {
+        overlay.classList.add('emergency-sequence');
+        [card.episode, card.title, card.subtitle, card.threat].forEach((value, index) => {
+            if (cardFields[index] && value != null) cardFields[index].textContent = value;
+        });
+    }
+    let hushinWings = null;
+    if (card?.title === '허신 강림' && titleCard && cardFields[1]) {
+        hushinWings = document.createElement('div');
+        hushinWings.className = 'hushin-wings';
+        hushinWings.setAttribute('aria-hidden', 'true');
+        hushinWings.innerHTML = `
+            <svg viewBox="0 0 160 46" fill="none">
+                <g class="hushin-wing-left">
+                    <path d="M76 29C54 29 30 20 7 3c5 12 13 21 26 27l-9-2c11 9 27 13 46 10Z"/>
+                    <path d="M66 31C48 29 33 22 18 13M57 34C43 32 34 28 29 24M47 36l-11-5"/>
+                </g>
+                <g transform="translate(160 0) scale(-1 1)"><g class="hushin-wing-right">
+                    <path d="M76 29C54 29 30 20 7 3c5 12 13 21 26 27l-9-2c11 9 27 13 46 10Z"/>
+                    <path d="M66 31C48 29 33 22 18 13M57 34C43 32 34 28 29 24M47 36l-11-5"/>
+                </g></g>
+                <path class="hushin-wing-core" d="m80 22 5 10-5 9-5-9Z"/>
+            </svg>`;
+        titleCard.insertBefore(hushinWings, cardFields[1]);
+    }
 
     overlay.classList.remove('active', 'title-phase', 'clear-phase', 'ending-out');
     overlay.hidden = false;
@@ -1822,7 +2224,13 @@ function playRaidOverlay({ sequence = 'intro', warningDuration = 3000, titleDura
 
     raidWarningPromise = new Promise(resolve => {
         const finish = () => {
-            overlay.classList.remove('active');
+            hushinWings?.remove();
+            overlay.classList.remove('active', 'emergency-sequence');
+            if (warningTitle) {
+                warningTitle.textContent = originalWarningText;
+                warningTitle.dataset.text = originalWarningData;
+            }
+            cardFields.forEach((field, index) => { if (field) field.textContent = originalCardText[index]; });
             overlay.classList.remove('title-phase', 'clear-phase', 'ending-out');
             overlay.hidden = true;
             overlay.setAttribute('aria-hidden', 'true');
@@ -1871,9 +2279,32 @@ function playRaidOverlay({ sequence = 'intro', warningDuration = 3000, titleDura
 }
 
 function showConfirmedEvent(event) {
+    if (game.episode === 2 && event.id === 'episode-2-arcadena-war-first' && !game.qliphothOpeningPlayed) {
+        game.qliphothOpeningPlayed = true;
+        playQliphothSequence().then(() => {
+            showConfirmedEvent(event);
+            document.querySelector('#confirmed-event-modal .confirmed-event-actions button')?.focus({ preventScroll: true });
+        });
+        return;
+    }
     if (game.episode === 1 && event.id === 'replacer-syndicate-war-first' && !game.raidWarningPlayed) {
         game.raidWarningPlayed = true;
         playRaidOverlay({ sequence: 'intro' }).then(() => {
+            showConfirmedEvent(event);
+            document.querySelector('#confirmed-event-modal .confirmed-event-actions button')?.focus({ preventScroll: true });
+        });
+        return;
+    }
+    if (game.episode === 2 && event.id === 'episode-2-hushin-battle' && !game.hushinWarningPlayed) {
+        game.hushinWarningPlayed = true;
+        playRaidOverlay({
+            warningText: 'EMERGENCY', subtitle: '— CRITICAL ALERT —',
+            warningDuration: 2000, titleDuration: 2000,
+            card: {
+                episode: 'EPISODE 02 — CRITICAL ALERT',
+                title: '허신 강림', subtitle: '제6종 신성침식체', threat: 'CRITICAL THREAT DETECTED'
+            }
+        }).then(() => {
             showConfirmedEvent(event);
             document.querySelector('#confirmed-event-modal .confirmed-event-actions button')?.focus({ preventScroll: true });
         });
@@ -1915,11 +2346,19 @@ function showConfirmedEvent(event) {
     modal.classList.toggle('good-event', event.eventCategory === 'good');
     modal.classList.toggle('neutral-event', event.eventCategory === 'neutral');
     modal.classList.toggle('bad-event', event.eventCategory === 'bad');
+    modal.classList.toggle('sortie-followup-event', event.operationEvent === true);
     modal.classList.toggle('combat-check-event', event.combatCheck === true || Boolean(event.combatCheck));
     modal.classList.toggle(
         'warning-event',
         event.id === 'collapse-warning-5'
+            || event.id === 'episode-2-omen'
+            || event.id === 'episode-2-arcadena-warning'
+            || event.id === 'episode-2-lucresia-battle'
+            || event.id === 'episode-2-charlotte-battle'
+            || event.id === 'episode-2-hushin-battle'
+            || event.id.startsWith('episode-2-arcadena-war-')
             || event.id === 'episode-1-overflow'
+            || event.id === 'episode-2-overflow'
             || event.id === 'replacer-knight-battle'
             || event.id === 'replacer-syndicate-warning'
             || event.id === 'replacer-bishop-battle'
@@ -1940,6 +2379,7 @@ function showConfirmedEvent(event) {
         modal.classList.remove('random-event');
         modal.classList.remove('good-event', 'neutral-event', 'bad-event');
         modal.classList.remove('combat-check-event');
+        modal.classList.remove('sortie-followup-event');
         actionsElement.innerHTML = '<button type="button" id="confirmed-event-confirm" class="primary-button">확인</button>';
 
         batchConfirmedEvents(() => {
@@ -1961,6 +2401,9 @@ function showConfirmedEvent(event) {
                 if (choice.combatResolution) {
                     const battle = choice.combatResolution;
                     const combatCheck = event.combatCheck;
+                    if (battle.succeeded) actualChanges.push(...awardTeamBond(
+                        game.teams.filter(team => battle.teamIds?.includes(team.id)), 'storySuccess'
+                    ));
                     resultMessage = battle.succeeded
                         ? combatCheck.successMessage
                         : combatCheck.failureMessage;
@@ -1971,6 +2414,9 @@ function showConfirmedEvent(event) {
                     }
                     if (battle.succeeded && event.id === 'replacer-syndicate-war-king') {
                         runEndType = 'victory';
+                    }
+                    if (battle.succeeded && event.id === 'episode-2-arcadena-war-final') {
+                        runEndType = 'qliphoth-victory';
                     }
                     if (!battle.succeeded && combatCheck.gameOverOnFailure) {
                         game.gameOver = true;
@@ -1997,6 +2443,12 @@ function showConfirmedEvent(event) {
                     });
                 }
 
+                if (choice.bondRecipientId != null) {
+                    const recipient = game.characters.find(person => person.id === choice.bondRecipientId);
+                    const amount = addBondExperience(recipient, 'traitSuccess');
+                    if (amount) actualChanges.push({ label: recipient.name + ' 유대감', amount, section: '유대 성과' });
+                }
+
                 if (choice.probabilityCheck) {
                     const check = choice.probabilityCheck;
                     const team = check.teamId
@@ -2005,7 +2457,7 @@ function showConfirmedEvent(event) {
                     const teamMembers = team
                         ? game.characters.filter(character => character.teamId === team.id)
                         : [];
-                    const teamPower = team ? getTeamCombatPower(teamMembers).total : 0;
+                    const teamPower = team ? getOperationalTeamPower(team).total : 0;
                     const teamPowerBonus = check.teamId
                         ? Math.min(15, Math.floor(teamPower / 100) * 5)
                         : 0;
@@ -2036,23 +2488,6 @@ function showConfirmedEvent(event) {
                     }
                 }
 
-                if (choice.traitCheck) {
-                    const check = choice.traitCheck;
-                    const profile = characterCatalog.find(entry => entry.id === check.characterId);
-                    const score = Math.max(0, Math.min(100, Number(profile?.traitScores?.[check.trait]) || 0));
-                    const succeeded = Math.random() * 100 < score;
-                    effectsToApply = [
-                        ...effectsToApply,
-                        ...(succeeded ? check.successEffects : check.failureEffects)
-                    ];
-                    resultMessage = `${succeeded ? check.successMessage : check.failureMessage} (${check.rank}랭크 · 성공 확률 ${score}%)`;
-                    actualChanges.push({
-                        label: `${check.characterName} · ${characterTraitLabels[check.trait]} 체크 ${succeeded ? '성공' : '실패'}`,
-                        amount: 0,
-                        unit: ''
-                    });
-                }
-
                 const resourceChanges = effectsToApply.map(effect => {
                     const before = effect.resource === 'causality'
                         ? game.resources.causality
@@ -2068,7 +2503,7 @@ function showConfirmedEvent(event) {
                         ))
                         : 1;
                     const effectAmount = Math.round(effect.amount * eventMultiplier);
-                    if (effect.resource === 'collapse') changeCollapse(effectAmount);
+                    if (effect.resource === 'collapse') changeCollapse(effectAmount, { event: true });
                     else if (effect.resource === 'causality') changeCausality(effectAmount);
                     else changeResource(effect.resource, effectAmount);
                     return {
@@ -2077,6 +2512,10 @@ function showConfirmedEvent(event) {
                     };
                 });
                 actualChanges.push(...resourceChanges);
+
+                if (choice.sortieContinuation) {
+                    actualChanges.push(...resolveSortieContinuation(choice.sortieContinuation));
+                }
 
                 if (choice.discoverDiveSite && !game.discoveredDiveSites.some(
                     site => site.id === choice.discoverDiveSite.id
@@ -2214,10 +2653,16 @@ function showConfirmedEvent(event) {
             if (event.confirmationToast) {
                 showActionToast(event.confirmationToast.title, event.confirmationToast.changes);
             }
-            if (runEndType === 'victory') {
+            if (runEndType === 'qliphoth-victory') {
+                game.raidEnding = true;
+                playQliphothSequence({ clear: true }).then(() => {
+                    game.raidEnding = false;
+                    finishRun('victory');
+                });
+            } else if (runEndType === 'victory') {
                 game.raidEnding = true;
                 playRaidOverlay({ sequence: 'clear', titleDuration: 1500, clearDuration: 1500 })
-                    .then(() => finishRun('victory'));
+                    .then(completeEpisodeOne);
             } else if (runEndType) {
                 finishRun(runEndType);
             }
@@ -2234,7 +2679,7 @@ function showConfirmedEvent(event) {
                 <strong>전투 소대 선택 · 최대 ${maxTeams}개</strong>
                 <div class="combat-check-team-list">
                     ${assignedTeams.length ? assignedTeams.map(team => {
-                        const power = getTeamCombatPower(game.characters.filter(person => person.teamId === team.id)).total;
+                        const power = getOperationalTeamPower(team).total;
                         return `<label><input type="checkbox" data-combat-check-team value="${team.id}"><span>${escapeHTML(team.name)}<small>전투력 ${power}</small></span></label>`;
                     }).join('') : '<p>출격할 수 있는 전대가 없습니다. 조직 관리에서 전대를 편성하세요.</p>'}
                 </div>
@@ -2248,16 +2693,16 @@ function showConfirmedEvent(event) {
 
         const updateCombatSummary = () => {
             const checked = [...bodyElement.querySelectorAll('[data-combat-check-team]:checked')];
-            const power = game.teams
-                .filter(team => checked.some(input => Number(input.value) === team.id))
-                .reduce((total, team) => total + getTeamCombatPower(game.characters.filter(person => person.teamId === team.id)).total, 0);
-            const failureChance = power < requiredPower
-                ? Math.min(100, Math.ceil(((requiredPower - power) / requiredPower) * 100))
+            const teams = game.teams.filter(team => checked.some(input => Number(input.value) === team.id));
+            const power = teams.reduce((total, team) => total + getOperationalTeamPower(team).total, 0);
+            const effectivePower = getTeamupRequiredPower(requiredPower, teams);
+            const failureChance = power < effectivePower
+                ? Math.min(100, Math.ceil(((effectivePower - power) / effectivePower) * 100))
                 : 0;
             const summary = bodyElement.querySelector('#combat-check-summary');
             if (summary) {
-                summary.textContent = `선택 ${checked.length} / ${maxTeams}개 · 전투력 ${power} / 권장 ${requiredPower} · 실패 확률 ${failureChance}%`;
-                summary.classList.toggle('power-ready', power >= requiredPower);
+                summary.textContent = `선택 ${checked.length} / ${maxTeams}개 · 전투력 ${power} / 권장 ${effectivePower} · 실패 확률 ${failureChance}%`;
+                summary.classList.toggle('power-ready', power >= effectivePower);
             }
             const startButton = actionsElement.querySelector('[data-combat-check-start]');
             if (startButton) startButton.disabled = checked.length === 0;
@@ -2287,12 +2732,13 @@ function showConfirmedEvent(event) {
         actionsElement.querySelector('[data-combat-check-start]')?.addEventListener('click', () => {
             const selectedIds = [...bodyElement.querySelectorAll('[data-combat-check-team]:checked')].map(input => Number(input.value));
             const selectedTeams = game.teams.filter(team => selectedIds.includes(team.id)).slice(0, maxTeams);
-            const totalPower = selectedTeams.reduce((total, team) =>
-                total + getTeamCombatPower(game.characters.filter(person => person.teamId === team.id)).total, 0);
-            const failureChance = totalPower < requiredPower
-                ? Math.min(100, Math.ceil(((requiredPower - totalPower) / requiredPower) * 100))
+            const totalPower = selectedTeams.reduce((total, team) => total + getOperationalTeamPower(team).total, 0);
+            const effectivePower = getTeamupRequiredPower(requiredPower, selectedTeams);
+            const failureChance = totalPower < effectivePower
+                ? Math.min(100, Math.ceil(((effectivePower - totalPower) / effectivePower) * 100))
                 : 0;
-            const succeeded = Math.random() * 100 >= failureChance;
+            const succeeded = resolveCharacterBattleOutcome(selectedTeams, () =>
+                Math.random() * 100 >= failureChance ? '성공' : '실패') !== '실패';
             const successEffects = event.combatCheck.successEffects || [
                 ...(event.combatCheck.causalityReward ? [{ resource: 'causality', amount: event.combatCheck.causalityReward }] : []),
                 ...(event.combatCheck.reputationReward ? [{ resource: 'reputation', amount: event.combatCheck.reputationReward }] : [])
@@ -2306,7 +2752,9 @@ function showConfirmedEvent(event) {
                 effects: succeeded ? successEffects : failureEffects,
                 combatResolution: {
                     teamNames: selectedTeams.map(team => team.name),
+                    teamIds: selectedTeams.map(team => team.id),
                     totalPower,
+                    requiredPower: effectivePower,
                     failureChance,
                     succeeded
                 }
@@ -2315,7 +2763,7 @@ function showConfirmedEvent(event) {
         return;
     }
 
-    if (event.random && Array.isArray(eventChoices)) {
+    if ((event.random || event.operationEvent) && Array.isArray(eventChoices)) {
         const previouslyChosen = game.randomEventChosenChoices[event.eventKey] || [];
         const resourceLabels = {
             funds: '자금', eternium: '이터니움', information: '정보',
@@ -2341,7 +2789,7 @@ function showConfirmedEvent(event) {
             titleElement.textContent = event.title;
             bodyElement.innerHTML = originalBodyMarkup;
             actionsElement.innerHTML = eventChoices.map((choice, index) => {
-                const revealReward = event.viewCount >= 2 && previouslyChosen.includes(index);
+                const revealReward = event.operationEvent || (event.viewCount >= 2 && previouslyChosen.includes(index));
                 const canAfford = isChoiceAffordable(choice);
                 const rewardText = revealReward
                         ? choice.previewText || (choice.recruitRandomCharacter
@@ -2356,7 +2804,7 @@ function showConfirmedEvent(event) {
                     <button type="button" class="event-choice-button" data-event-choice="${index}" ${canAfford ? '' : 'disabled'}>
                         <span class="event-choice-label">${escapeHTML(choice.label)}</span>
                         <span class="event-choice-reward ${revealReward ? 'revealed' : 'hidden'}">
-                            <span>예상 보상</span><strong>${escapeHTML(rewardText)}</strong>
+                            <span>예상 보상</span><strong>${escapeHTML(choice.previewText || rewardText)}</strong>
                         </span>
                         ${canAfford ? '' : '<span class="event-choice-unavailable">필요 자원이 부족합니다</span>'}
                     </button>
@@ -2382,23 +2830,36 @@ function showConfirmedEvent(event) {
                 combat: '누구를 투입시키겠습니까?',
                 insight: '누구에게 분석을 맡기겠습니까?',
                 command: '누구에게 지휘를 맡기겠습니까?',
-                negotiation: '누구에게 협상을 맡기겠습니까?'
+                negotiation: '누구에게 협상을 맡기겠습니까?',
+                handiness: '누구에게 복구를 맡기겠습니까?',
+                management: '누구에게 물자 운용을 맡기겠습니까?',
+                intelligence: '누구에게 첩보를 맡기겠습니까?',
+                exploration: '누구에게 탐색을 맡기겠습니까?'
             };
             titleElement.textContent = selectionPrompts[selection.trait] || '누구를 선택하시겠습니까?';
             bodyElement.innerHTML = `<p>${escapeHTML(characterTraitLabels[selection.trait])} 특성을 가진 보유 인물 중 한 명을 선택하세요.</p>`;
+            const traitRewardKnown = event.viewCount >= 2 && (game.randomEventChosenChoices[event.eventKey] || []).includes(parentChoiceIndex);
+            const traitRewardText = traitRewardKnown
+                ? getEffectPreview(selection.effects || [])
+                : '???';
             actionsElement.innerHTML = specialists.map((specialist, index) => `
                 <button type="button" class="event-choice-button" data-trait-candidate="${index}">
-                    <span class="event-choice-label">${escapeHTML(specialist.name)} · ${escapeHTML(characterTraitLabels[selection.trait])} ${escapeHTML(specialist.traitRank)}랭크</span>
-                    <span class="event-choice-reward revealed"><span>성공 확률</span><strong>${specialist.traitScore}%</strong></span>
+                    <span class="event-choice-label">${escapeHTML(specialist.name)} · ${escapeHTML(characterTraitLabels[selection.trait])}</span>
+                    <span class="event-choice-reward ${traitRewardKnown ? 'revealed' : 'hidden'}"><span>예상 보상</span><strong>${escapeHTML(traitRewardText)}</strong></span>
                 </button>
             `).join('') + '<button type="button" class="secondary-button" data-trait-picker-back>뒤로</button>';
 
             actionsElement.querySelectorAll('[data-trait-candidate]').forEach(button => {
                 button.onclick = () => {
                     const specialist = specialists[Number(button.dataset.traitCandidate)];
-                    const checkChoice = createTraitCheckChoice(selection.trait, specialist, selection);
-                    checkChoice.archiveChoiceIndex = parentChoiceIndex;
-                    finishEvent(checkChoice);
+                    const rewardChoice = {
+                        label: `${specialist.name} · ${characterTraitLabels[selection.trait]} 대응`,
+                        result: (selection.result || `${specialist.name}이(가) 특성을 살려 사건에 대응했습니다.`).replaceAll('{name}', specialist.name),
+                        effects: selection.effects || [],
+                        bondRecipientId: specialist.id,
+                        archiveChoiceIndex: parentChoiceIndex
+                    };
+                    finishEvent(rewardChoice);
                 };
             });
             actionsElement.querySelector('[data-trait-picker-back]')?.addEventListener('click', renderEventChoices);
@@ -2660,7 +3121,8 @@ function getRecruitmentRates(reputation) {
     const availableExplorationUr = characterCatalog.some(character =>
         character.enabled === true
         && character.rarity === 'UR'
-        && character.specialAcquisitionOnly
+        && (character.specialAcquisitionOnly || character.directRecruitment)
+        && isCharacterEpisodeUnlocked(character)
         && !game.characters.some(person => person.id === character.id)
     );
     if (!availableExplorationUr) {
@@ -2684,15 +3146,17 @@ function pickRandomItem(items) {
 function getAvailableSpecialAcquisitionCharacters(regionId) {
     return characterCatalog.filter(character =>
         character.enabled === true
+        && isCharacterEpisodeUnlocked(character)
         && character.specialAcquisition
         && (regionId === 'random' || character.specialAcquisition.region === regionId)
         && !game.characters.some(person => person.id === character.id)
     );
 }
 
-function rollSpecialAcquisitionCharacter(regionId, roll = Math.random()) {
+function rollSpecialAcquisitionCharacter(regionId, roll = Math.random(), excludedIds = new Set()) {
     let cumulativeChance = 0;
     for (const character of getAvailableSpecialAcquisitionCharacters(regionId)) {
+        if (excludedIds.has(character.id)) continue;
         cumulativeChance += character.specialAcquisition.chance;
         if (roll < cumulativeChance) return character;
     }
@@ -2809,45 +3273,32 @@ function getTraitCharacters(trait) {
     return game.characters
         .map(character => {
             const profile = getCharacterCatalogEntry(character);
-            const score = Number(profile?.traitScores?.[trait]) || 0;
-            return score > 0 ? {
-                ...character,
-                traitScore: score,
-                traitRank: profile.traitRanks?.[trait] || traitRankScoreLabels[score]
-            } : null;
+            return profile && getActiveCharacterTraits(character).includes(trait) ? { ...character } : null;
         })
         .filter(Boolean)
-        .sort((left, right) => right.traitScore - left.traitScore);
-}
-
-function createTraitCheckChoice(trait, specialist, outcome) {
-    const traitName = characterTraitLabels[trait] || trait;
-    return {
-        label: `${specialist.name} · ${traitName} 체크 (${specialist.traitRank}랭크)`,
-        result: `${specialist.name}의 ${traitName} 판정을 진행했습니다.`,
-        effects: [],
-        traitCheck: {
-            trait,
-            characterId: specialist.id,
-            score: specialist.traitScore,
-            rank: specialist.traitRank,
-            characterName: specialist.name,
-            successMessage: outcome.successMessage.replaceAll('{name}', specialist.name),
-            failureMessage: outcome.failureMessage.replaceAll('{name}', specialist.name),
-            successEffects: outcome.successEffects,
-            failureEffects: outcome.failureEffects
-        }
-    };
+        .sort((left, right) => left.name.localeCompare(right.name, 'ko'));
 }
 
 function createTraitSelectionChoice(trait, outcome) {
+    const rewardPreview = (outcome.effects || []).map(effect => {
+        const label = randomEventResourceLabels[effect.resource] || effect.resource;
+        const unit = ['collapse', 'causality'].includes(effect.resource) ? '%' : '';
+        return `${label} ${effect.amount > 0 ? '+' : ''}${effect.amount}${unit}`;
+    }).join(' · ') || '자원 변동 없음';
     return {
-        label: '인원을 투입시킨다',
-        result: `${characterTraitLabels[trait]} 특성 보유 인물을 선택합니다.`,
-        previewText: `${characterTraitLabels[trait]} 특성 인물을 선택해 판정`,
+        label: outcome.label,
+        result: outcome.result,
+        preserveAmounts: true,
+        previewText: rewardPreview,
         effects: [],
-        traitCharacterSelection: { trait, ...outcome }
+        traitCharacterSelection: { trait, result: outcome.result, effects: outcome.effects || [] }
     };
+}
+
+function buildTraitSelectionChoices(options) {
+    return options
+        .filter(option => getTraitCharacters(option.trait).length > 0)
+        .map(option => createTraitSelectionChoice(option.trait, option));
 }
 
 function getCharacterTraitMarkup(character) {
@@ -2858,23 +3309,39 @@ function getCharacterTraitMarkup(character) {
         parts.push(`<span class="personnel-type personnel-type-${escapeHTML(profile.personnelType)}">${escapeHTML(label)}</span>`);
     }
     if (Array.isArray(profile.traits)) {
-        parts.push(...profile.traits.map(trait => {
-            const rank = profile.traitRanks?.[trait];
-            return escapeHTML(`${characterTraitLabels[trait] || trait}${rank ? ` ${rank}` : ''}`);
-        }));
+        const level = getBondLevel(character.id);
+        parts.push(...profile.traits.map((trait, index) => level >= getTraitUnlockLevel(profile.traits, index)
+            ? escapeHTML(characterTraitLabels[trait] || trait)
+            : escapeHTML(characterTraitLabels[trait] || trait) + ' (Lv.' + getTraitUnlockLevel(profile.traits, index) + ' 잠김)'));
     }
     return parts.join(' · ');
 }
 
+function getCharacterTraitText(character) {
+    const profile = getCharacterCatalogEntry(character) || character;
+    const parts = [];
+    if (profile.personnelType) parts.push(personnelTypeLabels[profile.personnelType] || profile.personnelType);
+    if (Array.isArray(profile.traits)) {
+        parts.push(...getActiveCharacterTraits(character).map(trait => characterTraitLabels[trait] || trait));
+    }
+    return parts.join(' · ');
+}
+
+function isCharacterEpisodeUnlocked(character) {
+    return !character.episodeRequired || game.episode >= character.episodeRequired;
+}
+
 function isNormalRecruitCandidate(character) {
     return character.enabled === true
+        && isCharacterEpisodeUnlocked(character)
         && !character.awakeningOnly
         && !character.specialAcquisitionOnly
         && !character.nonCombat;
 }
 
 function isRecruitmentCandidate(character) {
-    const namedRecruitmentRarity = ['SR', 'SSR'].includes(character.rarity)
+    if (!isCharacterEpisodeUnlocked(character)) return false;
+    const namedRecruitmentRarity = (['SR', 'SSR'].includes(character.rarity) || character.recruitmentAvailable === true)
         && !character.awakeningOnly
         && !character.specialAcquisitionOnly
         && !character.nonCombat;
@@ -2927,11 +3394,13 @@ function getCharacterSquad(character) {
 }
 
 function getCharacterDisplayName(character) {
-    const partnerId = character.id === 110 ? 72 : character.id === 72 ? 110 : null;
-    const partnerIsPresent = partnerId !== null
-        && character.teamId != null
-        && game.characters.some(person => person.id === partnerId && person.teamId === character.teamId);
-    if (partnerIsPresent) return character.id === 110 ? '예고르' : '발레리';
+    const partnerId = character.id === 68 ? 72 : character.id === 72 ? 68 : null;
+    const sameTeamMembers = character.teamId == null
+        ? []
+        : game.characters.filter(person => person.teamId === character.teamId);
+    const partnerIsPresent = partnerId !== null && sameTeamMembers.some(person => person.id === partnerId);
+    const hasMazeMember = hasMazeLeadership(character, sameTeamMembers);
+    if (partnerIsPresent && hasMazeMember) return character.id === 68 ? '예고르' : '발레리';
     if (partnerId !== null) return getCharacterCatalogEntry(character)?.name || character.name;
     return character.name;
 }
@@ -2939,6 +3408,7 @@ function getCharacterDisplayName(character) {
 function getCharacterUnitType(character) {
     const definition = getCharacterCatalogEntry(character);
     if (definition?.unitType) return definition.unitType;
+    if (definition?.personnelType) return definition.personnelType === 'counter' ? null : definition.personnelType;
     const name = character.name;
     const mechNames = new Set(['스페로우', '라이노', '채리엇', '터미네이터']);
     const soldierNames = new Set([
@@ -2951,58 +3421,120 @@ function getCharacterUnitType(character) {
     return null;
 }
 
+function hasCharacterUnitType(character, type) {
+    const definition = getCharacterCatalogEntry(character);
+    return definition?.unitTypes?.includes(type) || getCharacterUnitType(character) === type;
+}
+
 function getCharacterSquadBonus(character, sameTeamMembers) {
-    const squad = getCharacterSquad(character);
-    let bonus = 0;
-    if (squad === '펜릴 소대') bonus += 30;
-    if (squad === '알트 소대') bonus += 15;
-
-    const hasMazeMember = sameTeamMembers.some(member => getCharacterSquad(member) === '메이즈 전대');
-    const pairedMazeUnit = (character.id === 110 && sameTeamMembers.some(member => member.id === 72))
-        || (character.id === 72 && sameTeamMembers.some(member => member.id === 110));
-    if (hasMazeMember && pairedMazeUnit) bonus += 50;
-    else if (hasMazeMember && getCharacterUnitType(character)) bonus += 25;
-
-    if (squad === 'R7 비정규 정찰대') bonus += 15;
-    return bonus;
+    return getTeamupPowerBonus(character, sameTeamMembers);
 }
 
 function getSortieSquadModifiers(teams) {
-    let greatSuccessBonus = 0;
-    let failureReduction = 0;
-    const requiredAltSquadIds = [11, 18, 49];
-
-    teams.forEach(team => {
-        const members = game.characters.filter(character => character.teamId === team.id);
-        const squadCounts = new Map();
-        members.forEach(member => {
-            const squad = getCharacterSquad(member);
-            if (squad) squadCounts.set(squad, (squadCounts.get(squad) || 0) + 1);
-        });
-
-        greatSuccessBonus += (squadCounts.get('하트 베리') || 0) * 5;
-        failureReduction += (squadCounts.get('R7 비정규 정찰대') || 0) * 5;
-
-        const hasSeoYoon = members.some(member => member.id === 16 || member.id === 92);
-        if (hasSeoYoon && requiredAltSquadIds.every(id => members.some(member => member.id === id))) {
-            greatSuccessBonus += 5;
-            failureReduction += 5;
-        }
-    });
-
-    return { greatSuccessBonus, failureReduction };
+    return getTeamupModifiers(teams);
 }
 
 function getTeamCombatPower(members) {
     const basePower = members.reduce((sum, member) => sum + getCharacterBaseCombatPower(member), 0);
-    const total = members.reduce((sum, member) => sum + getCharacterCombatPower(member, { teamMembers: members }), 0);
+    const individualTotal = members.reduce((sum, member) => {
+        const power = getCharacterCombatPower(member, { teamMembers: members });
+        // 솔라코덱스의 레일리는 유나의 전투력을 이어받습니다.
+        return sum + power * (member.id === 123 ? 2 : 1);
+    }, 0);
+    const total = Math.floor(individualTotal * (1 + getTeamupPowerPercent(members)));
     const technologyAdjustment = getTechnologyCombatAdjustment();
     const technologyBonus = members.reduce((sum, member) => {
         const base = getCharacterBaseCombatPower(member);
         return sum + getCharacterTechnologyPower(base, technologyAdjustment) - base;
     }, 0);
-    const synergySquads = [...new Set(members.map(getCharacterSquad).filter(Boolean))];
-    return { basePower, technologyBonus, synergyBonus: total - basePower - technologyBonus, total, synergySquads };
+    const synergySquads = getTeamupStates(members).filter(state => state.count).map(state => state.definition.name);
+    const bondBonus = members.reduce((sum, member) => sum + getBondPowerBonus(member), 0);
+    return { basePower, technologyBonus, bondBonus, synergyBonus: total - basePower - technologyBonus - bondBonus, total, synergySquads };
+}
+
+// 출격 특성 효과는 이 설정에서 관리합니다. 미정인 특성 보상은 수치화하지 않습니다.
+const SORTIE_TRAIT_RULES = {
+    combatPowerBonus: 0.05,
+    duplicateTraitMultiplier: 1.5
+};
+const SORTIE_TEAM_LIMITS = { standard: 1, large: 2, story: 3 };
+
+function normalizeTeamLeadership(team) {
+    if (!team) return;
+    const members = game.characters.filter(character => character.teamId === team.id);
+    const memberIds = new Set(members.map(character => Number(character.id)));
+    if (!memberIds.has(Number(team.leaderId))) team.leaderId = null;
+    if (!memberIds.has(Number(team.deputyId)) || Number(team.deputyId) === Number(team.leaderId)) team.deputyId = null;
+    if (team.leaderId !== null) team.leaderId = Number(team.leaderId);
+    if (team.deputyId !== null) team.deputyId = Number(team.deputyId);
+}
+
+function getTeamLeadershipTraits(team) {
+    normalizeTeamLeadership(team);
+    const roles = [
+        { title: '전대장', id: team?.leaderId },
+        { title: '부전대장', id: team?.deputyId }
+    ];
+    const holders = roles.map(role => {
+        const character = game.characters.find(person => Number(person.id) === Number(role.id));
+        const profile = character && getCharacterCatalogEntry(character);
+        return character && profile ? { ...role, character, traits: getActiveCharacterTraits(character) } : null;
+    }).filter(Boolean);
+    const traitCounts = new Map();
+    holders.forEach(holder => holder.traits.forEach(trait => traitCounts.set(trait, (traitCounts.get(trait) || 0) + 1)));
+    return { holders, traitCounts };
+}
+
+function getOperationalTeamPower(team) {
+    const members = game.characters.filter(character => character.teamId === team.id);
+    const base = getTeamCombatPower(members);
+    const leadership = getTeamLeadershipTraits(team);
+    const leadershipCombatHolders = leadership.traitCounts.get('combat') || 0;
+    const hasTeamCombatTrait = members.some(member => getActiveCharacterTraits(member).includes('combat'));
+    const combatPowerBonusPercent = hasTeamCombatTrait
+        ? SORTIE_TRAIT_RULES.combatPowerBonus * (leadershipCombatHolders > 1 ? SORTIE_TRAIT_RULES.duplicateTraitMultiplier : 1)
+        : 0;
+    const traitPowerBonus = Math.floor(base.total * combatPowerBonusPercent);
+    const activeTraitCounts = new Map(leadership.traitCounts);
+    if (hasTeamCombatTrait) activeTraitCounts.set('combat', Math.max(1, leadershipCombatHolders));
+    return {
+        ...base,
+        total: base.total + traitPowerBonus,
+        traitPowerBonus,
+        combatPowerBonusPercent,
+        leadership,
+        activeTraitCounts
+    };
+}
+
+function resolveCharacterBattleOutcome(teams, rollOutcome, { sortie = false } = {}) {
+    const teamIds = new Set(teams.map(team => team.id));
+    const members = game.characters.filter(member => teamIds.has(member.teamId));
+    if (members.some(member => member.id === 135) && Math.random() < 0.2) {
+        return sortie && Math.random() < 0.3 ? '대성공' : '성공';
+    }
+    let outcome = rollOutcome();
+    if (outcome === '실패' && members.some(member => member.id === 124)
+        && window.confirm('주시윤 - 아라한의 고유 효과로 전투를 한 번 재판정할까요?')) {
+        outcome = rollOutcome();
+    }
+    if (outcome === '실패' && members.some(member => member.id === 126) && !game.horizonBattleUsed
+        && window.confirm('호라이즌 - 콜드 케이스의 회차당 1회 성공 효과를 사용할까요?')) {
+        game.horizonBattleUsed = true;
+        outcome = '성공';
+    }
+    return outcome;
+}
+
+function refundKarinSortieCosts(team, costs, outcome, changes) {
+    if (outcome !== '대성공' || team?.leaderId !== 137) return;
+    Object.entries(costs).forEach(([resource, amount]) => {
+        const before = game.resources[resource];
+        changeResource(resource, amount);
+        if (game.resources[resource] !== before) changes.push({
+            label: '카린 웡 · ' + labelsForSortieResource(resource), amount: game.resources[resource] - before, section: '고유 효과'
+        });
+    });
 }
 
 function getCharacterCombatPower(character, context = {}) {
@@ -3013,18 +3545,39 @@ function getCharacterCombatPower(character, context = {}) {
         ? [character]
         : game.characters.filter(person => person.teamId === character.teamId));
     const technologyAdjustment = getTechnologyCombatAdjustment();
-    let power = getCharacterTechnologyPower(base, technologyAdjustment)
+    let power = getCharacterTechnologyPower(base, technologyAdjustment) + getBondPowerBonus(character)
         + getCharacterSquadBonus(character, sameTeamMembers);
-    if (squad && character.teamId != null) {
-        const teamHasYeonhwa = sameTeamMembers.some(person => person.id === 95);
+    if (character.teamId != null) {
+        const teamHasYeonhwa = sameTeamMembers.some(person => person.id === 96);
         const isJooShiyoonOrSeoseng = character.id === 2 || character.name.includes('서생');
         if (teamHasYeonhwa && isJooShiyoonOrSeoseng) power = Math.round(power * 1.2);
     }
+    const team = character.teamId == null ? null : game.teams.find(entry => entry.id === character.teamId);
+    sameTeamMembers.forEach(source => {
+        const effect = getCharacterCatalogEntry(source)?.squadPowerEffect;
+        if (!effect || source.teamId == null || source.teamId !== character.teamId) return;
+        const isLeader = team && Number(team.leaderId) === Number(source.id);
+        if (source.id !== character.id) {
+            if (effect.soldierMultiplier && hasCharacterUnitType(character, 'soldier')) {
+                power = Math.floor(power * effect.soldierMultiplier);
+            }
+            if (effect.mechanicBonus && hasCharacterUnitType(character, 'mechanic')) power += effect.mechanicBonus;
+            power += effect.namedBonuses?.[character.id] || 0;
+        }
+        if (isLeader && effect.leaderMultiplier) power = Math.floor(power * effect.leaderMultiplier);
+        if (isLeader && effect.leaderLowRarityBonus && source.id !== character.id
+            && ['N', 'R'].includes(getCharacterRarity(character))) power += effect.leaderLowRarityBonus;
+        if (isLeader && effect.leaderLowRarityTeamMultiplier
+            && sameTeamMembers.filter(member => member.id !== source.id)
+                .every(member => ['N', 'R'].includes(getCharacterRarity(member)))) {
+            power = Math.floor(power * effect.leaderLowRarityTeamMultiplier);
+        }
+    });
     const definition = getCharacterCatalogEntry(character);
     if (context.isMainStoryBoss && definition?.bossCombatMultiplier) {
         power = Math.round(power * definition.bossCombatMultiplier);
     }
-    return power;
+    return Math.floor(power * getSidequestPowerMultiplier(character));
 }
 
 function getEnemyCombatPowerAgainstTeam(enemyPower, teamId) {
@@ -3059,18 +3612,24 @@ function getAwakeningState(character) {
     const definition = getCharacterCatalogEntry(character);
     if (!definition?.awakeningFormId) return null;
     const form = characterCatalog.find(entry => entry.id === definition.awakeningFormId);
-    if (!form) return null;
+    if (!form || !isCharacterEpisodeUnlocked(form)) return null;
 
     const ownedTurns = game.turn - (character.acquiredTurn ?? 1);
-    const turnsReady = ownedTurns >= 3;
-    const technologyReady = game.technology.level >= 3;
-    const informationReady = game.resources.information >= 200;
+    const maxUnlocked = getBondRecord(character.id).maxUnlocked;
+    const turnsReady = maxUnlocked || ownedTurns >= 3;
+    const informationCost = (game.sidequestHalfAwakenIds || []).includes(getBondIdentity(character))
+        ? 100 : maxUnlocked ? 100 : 200;
+    const requiredTechnology = form.awakeningTechnology || 3;
+    const technologyReady = game.technology.level >= requiredTechnology;
+    const informationReady = game.resources.information >= informationCost;
     return {
         form,
         ownedTurns,
-        turnsRemaining: Math.max(0, 3 - ownedTurns),
+        turnsRemaining: maxUnlocked ? 0 : Math.max(0, 3 - ownedTurns),
+        informationCost,
         turnsReady,
         technologyReady,
+        requiredTechnology,
         informationReady,
         canAwaken: turnsReady && technologyReady && informationReady
     };
@@ -3083,29 +3642,31 @@ function awakenCharacter(characterId) {
 
     if (!awakening.technologyReady || !awakening.turnsReady) {
         const blockers = [];
-        if (!awakening.technologyReady) blockers.push('세계 기술 T3 필요');
+        if (!awakening.technologyReady) blockers.push(`세계 기술 T${awakening.requiredTechnology} 필요`);
         if (!awakening.turnsReady) blockers.push(`획득 후 ${awakening.turnsRemaining}턴 필요`);
         showActionToast('각성 조건 미충족', blockers.map(label => ({ label, amount: 0, unit: '' })));
         return;
     }
     if (!awakening.informationReady) {
-        showActionToast('각성 불가', [{ label: '정보 부족 · 각성에는 정보 200이 필요합니다.', amount: 0, unit: '' }]);
+        showActionToast('각성 불가', [{ label: '정보 부족 · 각성에 정보 ' + awakening.informationCost + '이 필요합니다.', amount: 0, unit: '' }]);
         return;
     }
 
     const previousId = character.id;
-    changeResource('information', -200);
+    changeResource('information', -awakening.informationCost);
+    unlockExtendedBond(previousId);
     character.awakenedFromId = previousId;
     character.id = awakening.form.id;
     character.name = awakening.form.name;
     character.rarity = awakening.form.rarity;
     character.awakened = true;
+    character.nonCombat = Boolean(awakening.form.nonCombat);
     character.acquiredTurn = game.turn;
     character.passiveCharges = awakening.form.passives?.battleLossProtection || 0;
     recordCharacterDiscovery(character);
 
     const changes = [
-        { label: '정보', amount: -200 },
+        { label: '정보', amount: -awakening.informationCost },
         ...applyCharacterAcquisitionEffects(character)
     ];
     selectedCharacterId = character.id;
@@ -3174,20 +3735,21 @@ function renderCharacters() {
                         </div>
                     </div>
 
+                    ${renderBondDetails(character)}
                     ${awakening ? `
                         <section class="awakening-panel">
                             <div class="awakening-panel-heading">
                                 <span class="team-label">AWAKENING</span>
                                 <h3>각성 가능 인물</h3>
                             </div>
-                            <p>${escapeHTML(awakening.form.name)}로 각성할 수 있습니다. 세계 기술 T3, 획득 후 3턴 경과, 정보 200이 필요합니다.</p>
+                            <p>${escapeHTML(awakening.form.name)}로 각성할 수 있습니다. 세계 기술 T${awakening.requiredTechnology}, ${awakening.turnsRemaining === 0 ? '대기 조건 충족' : '획득 후 3턴 경과'}, 정보 ${awakening.informationCost}이 필요합니다.</p>
                             <div class="awakening-requirements">
-                                <span class="${awakening.technologyReady ? 'requirement-met' : ''}">기술 T3 ${awakening.technologyReady ? '충족' : '미충족'}</span>
+                                <span class="${awakening.technologyReady ? 'requirement-met' : ''}">기술 T${awakening.requiredTechnology} ${awakening.technologyReady ? '충족' : '미충족'}</span>
                                 <span class="${awakening.turnsReady ? 'requirement-met' : ''}">획득 후 3턴 ${awakening.turnsReady ? '경과' : `남은 턴 ${awakening.turnsRemaining}`}</span>
-                                <span class="${awakening.informationReady ? 'requirement-met' : ''}">정보 ${game.resources.information}/200</span>
+                                <span class="${awakening.informationReady ? 'requirement-met' : ''}">정보 ${game.resources.information}/${awakening.informationCost}</span>
                             </div>
                             <button type="button" class="primary-button awakening-button" data-action="awaken-character" data-id="${character.id}" ${awakening.canAwaken ? '' : 'disabled'}>
-                                ${escapeHTML(awakening.form.name)} 각성 · 정보 200
+                                ${escapeHTML(awakening.form.name)} 각성 · 정보 ${awakening.informationCost}
                             </button>
                         </section>
                     ` : ''}
@@ -3223,6 +3785,7 @@ function renderCharacters() {
                 <p class="management-description">
                     현재 관리자의 지휘 및 관할 아래에 있는 인물들입니다.
                 </p>
+                ${renderDesignatedRecruitment()}
 
                 <div class="character-grid">
                     ${game.characters.map(character => {
@@ -3391,20 +3954,24 @@ function renderSortie() {
             </div>
 
             <div class="management-content">
-                <p class="management-description">작전은 1턴을 소모합니다. 난이도별 요구 전투력을 충족해야 하며, 출격 전대는 최대 3개까지 선택할 수 있습니다.</p>
+                <p class="management-description">작전은 1턴을 소모합니다. 난이도별 요구 전투력을 충족해야 하며, 일반 출격은 전대 하나로 진행합니다.</p>
 
                 <section class="sortie-team-picker">
                     <div class="sortie-team-picker-heading">
                         <strong>출격 전대 선택</strong>
-                        <span id="sortie-selected-team-summary">선택 0 / 3 · 전투력 0</span>
+                        <span id="sortie-selected-team-summary">선택 0 / 1 · 전투력 0</span>
                     </div>
                     ${assignedTeams.length
                         ? `<div class="sortie-team-options">${assignedTeams.map(team => {
                             const members = game.characters.filter(person => person.teamId === team.id);
-                            const power = getTeamCombatPower(members).total;
+                            const powerDetails = getOperationalTeamPower(team);
+                            const power = powerDetails.total;
+                            const leadership = powerDetails.leadership;
+                            const leaderNames = leadership.holders.map(holder => `${holder.title} ${getCharacterDisplayName(holder.character)}`).join(' · ') || '직책 미지정';
+                            const activeTraits = [...powerDetails.activeTraitCounts.entries()].map(([trait, count]) => `${characterTraitLabels[trait] || trait}${count > 1 ? ' ×1.5' : ''}`).join(' · ') || '활성 특성 없음';
                             return `<label class="sortie-team-option">
                                 <input type="checkbox" data-sortie-team value="${team.id}">
-                                <span><strong>${escapeHTML(team.name)}</strong><small>전투력 ${power}</small></span>
+                                <span><strong>${escapeHTML(team.name)}</strong><small>${escapeHTML(leaderNames)}<br>활성 특성 ${escapeHTML(activeTraits)}<br>전투력 ${power}</small></span>
                             </label>`;
                         }).join('')}</div>`
                         : '<p class="empty-state compact">편성된 전대가 없습니다. 조직 관리에서 전대를 편성하세요.</p>'}
@@ -3531,12 +4098,61 @@ function renderSortie() {
             </div>
         </section>
     `;
+    pageView.insertAdjacentHTML('beforeend', renderSidequestList());
+    pageView.querySelectorAll('[data-sidequest-open]').forEach(button => {
+        button.addEventListener('click', () => renderSidequestDetail(button.dataset.sidequestOpen));
+    });
 }
 
 
 // ========================================
 // 정보
 // ========================================
+
+let informationRateRegion = 'random';
+
+function getRegionalRecruitmentCandidates(regionId, fixedChanceIds = new Set()) {
+    const candidates = characterCatalog.filter(character =>
+        (regionId === 'random' ? isRandomRecruitmentCandidate(character) : isRecruitmentCandidate(character))
+        && !game.characters.some(person => person.id === character.id)
+    );
+    const boostedSpecialTargets = game.recruitmentBoostItems
+        .filter(item => item.region === regionId && item.targetId !== null)
+        .map(item => characterCatalog.find(character => character.id === item.targetId))
+        .filter(character => character && character.specialAcquisitionOnly
+            && !game.characters.some(person => person.id === character.id));
+    return [...candidates, ...boostedSpecialTargets].filter(character => !fixedChanceIds.has(character.id));
+}
+
+function renderRecruitmentRateDetails(regionId) {
+    const fixed = getSidequestFixedRecruitCandidates(regionId);
+    const candidates = getRegionalRecruitmentCandidates(regionId, new Set(fixed.map(entry => entry.character.id)));
+    const rates = getSidequestAdjustedRecruitmentRates(getRecruitmentRates(game.resources.reputation), regionId);
+    const rarities = ['N', 'R', 'SR', 'SSR', 'UR'];
+    // 실제 등급 추첨에서 후보가 없는 등급은 제외하고 남은 가중치를 정규화합니다.
+    const available = rarities.filter(rarity => rates[rarity] > 0 &&
+        (candidates.some(character => character.rarity === rarity) || genericRecruitPool[rarity]?.length));
+    const total = available.reduce((sum, rarity) => sum + rates[rarity], 0);
+    const special = getAvailableSpecialAcquisitionCharacters(regionId)
+        .filter(character => !fixed.some(entry => entry.character.id === character.id))
+        .reduce((sum, character) => sum + character.specialAcquisition.chance * 100, 0);
+    const fixedChance = fixed.reduce((sum, entry) => sum + entry.chance * 100, 0);
+    const formatRate = value => Number(value.toFixed(2)).toString();
+    return `
+        <div class="recruitment-rate-summary">
+            ${rarities.map(rarity => {
+                const rate = total && available.includes(rarity) ? rates[rarity] / total * 100 : 0;
+                return `<div class="recruitment-rate-cell">
+                    <span class="rarity-${rarity.toLowerCase()}">${rarity}</span>
+                    <strong>${formatRate(rate)}%</strong>
+                    <div class="recruitment-rate-track"><i style="width:${rate}%"></i></div>
+                </div>`;
+            }).join('')}
+        </div>
+        <p class="meta-muted">일반 등급 추첨 기준입니다. 지정·특수 인물 판정은 등급 추첨 전에 별도로 적용됩니다.</p>
+        ${fixedChance || special ? `<p class="meta-muted">지정 인물 판정 합계 ${formatRate(fixedChance)}% · 특수 인물 판정 합계 ${formatRate(special)}%</p>` : ''}
+    `;
+}
 
 function renderInformation() {
     const pageView = document.getElementById('page-view');
@@ -3578,6 +4194,19 @@ function renderInformation() {
             </div>
 
             <div class="management-content">
+                <section class="management-section recruitment-rate-panel">
+                    <div class="panel-header">
+                        <span class="panel-title">확률 증가</span>
+                        <span class="panel-subtitle">RECRUITMENT RATES</span>
+                    </div>
+                    <p class="meta-muted">현재 평판 ${game.resources.reputation} · 평판에 따른 등급 확률을 확인합니다.</p>
+                    <label class="recruitment-rate-region">영입 지역
+                        <select data-recruitment-rate-region>
+                            ${worldMapLocations.map(location => `<option value="${location.id}" ${location.id === informationRateRegion ? 'selected' : ''}>${escapeHTML(location.name)}</option>`).join('')}
+                        </select>
+                    </label>
+                    <div data-recruitment-rate-details>${renderRecruitmentRateDetails(informationRateRegion)}</div>
+                </section>
                 ${boostItemsMarkup}
                 ${
                     game.intelligence.length === 0
@@ -3612,6 +4241,11 @@ function renderInformation() {
             </div>
         </section>
     `;
+    pageView.querySelector('[data-recruitment-rate-region]')?.addEventListener('change', event => {
+        informationRateRegion = event.target.value;
+        const details = pageView.querySelector('[data-recruitment-rate-details]');
+        if (details) details.innerHTML = renderRecruitmentRateDetails(informationRateRegion);
+    });
 }
 
 
@@ -3963,7 +4597,7 @@ function renderOrganization() {
                         <p class="management-description">
                             체크한 인물은 이 전대에 소속됩니다.
                             다른 전대 소속 인물을 선택하면 자동으로 이 전대로 이동합니다.
-                            기존 구성원의 체크를 해제하면 미편성 상태가 됩니다. 전대당 최대 5명까지 편성할 수 있습니다.
+                            기존 구성원의 체크를 해제하면 미편성 상태가 됩니다. 기본 최대 5명이며, 류드밀라 - 크레스니크가 전대장이면 7명까지 편성할 수 있습니다.
                         </p>
 
                         <div class="member-select-list">
@@ -3988,7 +4622,8 @@ function renderOrganization() {
                                         <span>${escapeHTML(getCharacterDisplayName(character))}</span>
 
                                         <small>
-                                            ${getCharacterRarity(character)} · 전투력 ${getCharacterCombatPower(character)}${getCharacterSquad(character) ? ` · ${escapeHTML(getCharacterSquad(character))}` : ''}<br>
+                    ${getCharacterRarity(character)} · 전투력 ${getCharacterCombatPower(character)}${getCharacterTeamupNames(character).length ? ` · ${escapeHTML(getCharacterTeamupNames(character).join(' / '))}` : ''}<br>
+                                            특성: ${escapeHTML(getCharacterTraitText(character) || '없음')}<br>
                                             ${currentTeam
                                                 ? `현재 소속: ${escapeHTML(currentTeam.name)}`
                                                 : '미편성'}
@@ -3996,6 +4631,26 @@ function renderOrganization() {
                                     </label>
                                 `;
                             }).join('')}
+                        </div>
+
+                        <div class="team-role-fields">
+                            <label>전대장
+                                <select name="team-leader">
+                                    <option value="">지정 안 함</option>
+                                    ${game.characters.filter(character => !getCharacterCatalogEntry(character)?.nonCombat).map(character => `
+                                        <option value="${character.id}" ${Number(editingTeam?.leaderId) === Number(character.id) ? 'selected' : ''}>${escapeHTML(getCharacterDisplayName(character))}</option>
+                                    `).join('')}
+                                </select>
+                            </label>
+                            <label>부전대장
+                                <select name="team-deputy">
+                                    <option value="">지정 안 함</option>
+                                    ${game.characters.filter(character => !getCharacterCatalogEntry(character)?.nonCombat).map(character => `
+                                        <option value="${character.id}" ${Number(editingTeam?.deputyId) === Number(character.id) ? 'selected' : ''}>${escapeHTML(getCharacterDisplayName(character))}</option>
+                                    `).join('')}
+                                </select>
+                            </label>
+                            <p class="muted-text">직책은 선택한 전대원 중에서 지정해야 합니다. 직책을 지정하지 않으면 해당 직책은 적용되지 않습니다. 직책에 지정된 캐릭터의 특성이 출격의 추가보상에 적용됩니다.</p>
                         </div>
 
                         <div class="organization-form-actions">
@@ -4031,7 +4686,10 @@ function renderOrganization() {
                                     const members = game.characters.filter(
                                         person => person.teamId === team.id
                                     );
-                                    const power = getTeamCombatPower(members);
+                                    const power = getOperationalTeamPower(team);
+                                    const activeTraitText = [...power.activeTraitCounts.entries()]
+                                        .map(([trait, count]) => `${characterTraitLabels[trait] || trait}${count > 1 ? ' ×1.5' : ''}`)
+                                        .join(' · ') || '활성 특성 없음';
 
                                     return `
                                         <div class="team-card">
@@ -4067,7 +4725,8 @@ function renderOrganization() {
                                                     members.length
                                                     ? members.map(member => `
                                                         <span class="team-member">
-                                                            ◈ ${escapeHTML(getCharacterDisplayName(member))}
+                                                            ◈ ${member.id === team.leaderId ? '전대장 · ' : member.id === team.deputyId ? '부전대장 · ' : ''}${escapeHTML(getCharacterDisplayName(member))}
+                                                            <small>${escapeHTML(getCharacterTraitText(member) || '특성 없음')}</small>
                                                         </span>
                                                     `).join('')
                                                     : '<span class="muted-text">배치된 인물이 없습니다.</span>'
@@ -4078,7 +4737,8 @@ function renderOrganization() {
                                                 구성원 ${members.length}명
                                             </div>
                                             <div class="team-combat-power">
-                                                전투력 ${power.total} <span>(기본 ${power.basePower}${power.technologyBonus ? ` · 기술 강화 +${power.technologyBonus}` : ''}${power.synergyBonus ? ` · 스쿼드 시너지 +${power.synergyBonus}` : ''})</span>
+                                                전투력 ${power.total} <span>(기본 ${power.basePower}${power.technologyBonus ? ` · 기술 강화 +${power.technologyBonus}` : ''}${power.bondBonus ? ` · 유대 +${power.bondBonus}` : ''}${power.synergyBonus ? ` · 스쿼드 시너지 +${power.synergyBonus}` : ''}${power.traitPowerBonus ? ` · 전투 특성 +${power.traitPowerBonus}` : ''})</span>
+                                                <small>${escapeHTML(activeTraitText)}</small>
                                                 ${power.synergySquads.length ? `<small>시너지: ${power.synergySquads.map(escapeHTML).join(', ')}</small>` : ''}
                                             </div>
                                         </div>
@@ -4135,10 +4795,24 @@ document.addEventListener('submit', event => {
         Array.from(form.querySelectorAll('input[name="team-member"]:checked'))
             .map(input => Number(input.value))
     );
+    const leaderValue = form.querySelector('[name="team-leader"]')?.value || '';
+    const deputyValue = form.querySelector('[name="team-deputy"]')?.value || '';
+    const requestedLeaderId = leaderValue ? Number(leaderValue) : null;
+    const requestedDeputyId = deputyValue ? Number(deputyValue) : null;
+    // 편성에서 제외된 인물의 직책은 저장 시 자동 해제합니다.
+    const leaderId = requestedLeaderId !== null && selectedCharacterIds.has(requestedLeaderId) ? requestedLeaderId : null;
+    const deputyId = requestedDeputyId !== null && selectedCharacterIds.has(requestedDeputyId) ? requestedDeputyId : null;
+    if (leaderId !== null && leaderId === deputyId) {
+        showActionToast('직책 지정 확인', [
+            { label: '한 인물은 전대장과 부전대장을 동시에 맡을 수 없습니다.', amount: 0, unit: '' }
+        ]);
+        return;
+    }
 
-    if (selectedCharacterIds.size > 5) {
+    const teamCapacity = leaderId === 136 ? 7 : 5;
+    if (selectedCharacterIds.size > teamCapacity) {
         showActionToast('편성 인원 초과', [
-            { label: '한 소대에는 최대 5명까지 편성할 수 있습니다.', amount: 0, unit: '' }
+            { label: `한 전대에는 최대 ${teamCapacity}명까지 편성할 수 있습니다.`, amount: 0, unit: '' }
         ]);
         return;
     }
@@ -4151,7 +4825,7 @@ document.addEventListener('submit', event => {
         team.name = teamName;
     } else {
         const nextId = Math.max(0, ...game.teams.map(item => item.id)) + 1;
-        team = { id: nextId, name: teamName };
+        team = { id: nextId, name: teamName, leaderId: null, deputyId: null };
         game.teams.push(team);
     }
 
@@ -4163,6 +4837,10 @@ document.addEventListener('submit', event => {
         }
     });
 
+    team.leaderId = leaderId;
+    team.deputyId = deputyId;
+    normalizeTeamLeadership(team);
+
     editingTeamId = null;
     showCreateTeamForm = false;
     renderOrganization();
@@ -4173,11 +4851,12 @@ document.addEventListener('change', event => {
     if (!checkbox?.checked) return;
 
     const selected = [...document.querySelectorAll('#team-edit-form input[name="team-member"]:checked')];
-    if (selected.length <= 5) return;
+    const leaderId = Number(document.querySelector('#team-edit-form [name="team-leader"]')?.value);
+    if (selected.length <= (leaderId === 136 ? 7 : 5)) return;
 
     checkbox.checked = false;
     showActionToast('편성 인원 제한', [
-        { label: '한 소대에는 최대 5명까지 편성할 수 있습니다.', amount: 0, unit: '' }
+        { label: `한 전대에는 최대 ${leaderId === 136 ? 7 : 5}명까지 편성할 수 있습니다.`, amount: 0, unit: '' }
     ]);
 });
 
@@ -4325,19 +5004,19 @@ document.addEventListener('change', event => {
     if (!checkbox) return;
 
     const selected = [...document.querySelectorAll('[data-sortie-team]:checked')];
-    if (selected.length > 3) {
+    if (selected.length > SORTIE_TEAM_LIMITS.standard) {
         checkbox.checked = false;
         showActionToast('전대 선택 제한', [
-            { label: '한 작전에 최대 3개 전대까지 출격할 수 있습니다.', amount: 0, unit: '' }
+            { label: '일반 출격에는 전대 하나만 선택할 수 있습니다.', amount: 0, unit: '' }
         ]);
     }
 
     const chosenIds = new Set([...document.querySelectorAll('[data-sortie-team]:checked')].map(input => Number(input.value)));
     const combinedPower = game.teams
         .filter(team => chosenIds.has(team.id))
-        .reduce((total, team) => total + getTeamCombatPower(game.characters.filter(person => person.teamId === team.id)).total, 0);
+        .reduce((total, team) => total + getOperationalTeamPower(team).total, 0);
     const summary = document.getElementById('sortie-selected-team-summary');
-    if (summary) summary.textContent = `선택 ${chosenIds.size} / 3 · 전투력 ${combinedPower}`;
+    if (summary) summary.textContent = `선택 ${chosenIds.size} / ${SORTIE_TEAM_LIMITS.standard} · 전투력 ${combinedPower}`;
 });
 
 
@@ -4415,7 +5094,12 @@ function showActionToast(title, changes) {
     );
     const item = document.createElement('section');
     item.className = 'action-result-toast-item';
+    let currentSection = null;
     const changeRows = changes.map(change => {
+        const sectionMarkup = change.section && change.section !== currentSection
+            ? `<strong class="result-change-section">${escapeHTML(change.section)}</strong>`
+            : '';
+        if (change.section) currentSection = change.section;
         const positive = change.amount > 0;
         const amountText = `${positive ? '+' : ''}${change.amount}${change.unit || ''}`;
         const amountMarkup = change.amount === 0 && !change.unit
@@ -4423,7 +5107,7 @@ function showActionToast(title, changes) {
             : `<strong>${amountText}</strong>`;
 
         return `
-            <span class="result-change ${positive ? 'positive' : change.amount < 0 ? 'negative' : ''}">
+            ${sectionMarkup}<span class="result-change ${positive ? 'positive' : change.amount < 0 ? 'negative' : ''}">
                 ${escapeHTML(change.label)}
                 ${amountMarkup}
             </span>
@@ -4632,12 +5316,6 @@ function startRegionalRecruitment(regionId) {
         return;
     }
 
-    const recruitableCharacters = characterCatalog.filter(character =>
-        (regionId === 'random'
-            ? isRandomRecruitmentCandidate(character)
-            : isRecruitmentCandidate(character))
-        && !game.characters.some(person => person.id === character.id)
-    );
     const changes = [
         { label: '자금', amount: -fundsCost },
         { label: '관할 인물', amount: 1, unit: '명' },
@@ -4645,23 +5323,16 @@ function startRegionalRecruitment(regionId) {
     ];
 
     showTurnConfirm(`인재 영입 · ${location.name}`, changes, () => {
-        const currentRates = getRecruitmentRates(game.resources.reputation);
-        const specialRecruited = rollSpecialAcquisitionCharacter(regionId);
+        const currentRates = getSidequestAdjustedRecruitmentRates(getRecruitmentRates(game.resources.reputation), regionId);
+        const fixedChanceIds = new Set(getSidequestFixedRecruitCandidates(regionId).map(entry => entry.character.id));
+        const specialRecruited = rollSidequestRecruitment(regionId) || rollSpecialAcquisitionCharacter(regionId, Math.random(), fixedChanceIds);
         if (specialRecruited) {
             const satisfiedBoostIndex = game.recruitmentBoostItems.findIndex(item =>
                 item.region === regionId && item.targetId === specialRecruited.id
             );
             if (satisfiedBoostIndex !== -1) game.recruitmentBoostItems.splice(satisfiedBoostIndex, 1);
         }
-        // 특수 획득 인물은 별도 확률 판정으로만 등장합니다. 단, 해당 인물의
-        // 영입 부스트 아이템을 보유한 경우에만 등급 판정 후보에도 넣습니다.
-        const boostedSpecialTargets = game.recruitmentBoostItems
-            .filter(item => item.region === regionId && item.targetId !== null)
-            .map(item => characterCatalog.find(character => character.id === item.targetId))
-            .filter(character => character
-                && character.specialAcquisitionOnly
-                && !game.characters.some(person => person.id === character.id));
-        const recruitmentCandidates = [...recruitableCharacters, ...boostedSpecialTargets];
+        const recruitmentCandidates = getRegionalRecruitmentCandidates(regionId, fixedChanceIds);
         const recruited = specialRecruited || chooseRecruitmentCharacter(
                 recruitmentCandidates,
                 currentRates,
@@ -4789,6 +5460,264 @@ function handleAction(action) {
 }
 
 
+let sortieFollowupSequence = 0;
+
+function getSortieTraitApplicationFactor(traitCounts, trait) {
+    const count = traitCounts.get(trait) || 0;
+    if (!count) return 0;
+    return count > 1 ? SORTIE_TRAIT_RULES.duplicateTraitMultiplier : 1;
+}
+
+function getSortieTraitEffectPreview(traitCounts, operationType, combatPowerBonusPercent = 0, rewardMultiplier = 1, isUnknownDive = false) {
+    const preview = [];
+    if (combatPowerBonusPercent) preview.push(`전투 전투력 +${Number((combatPowerBonusPercent * 100).toFixed(1))}%`);
+    const addResource = (trait, label, amount) => {
+        const factor = getSortieTraitApplicationFactor(traitCounts, trait);
+        if (factor) preview.push(`${characterTraitLabels[trait]} ${label} +${Math.floor((amount * factor * rewardMultiplier) / 5) * 5}`);
+    };
+    addResource('insight', '정보', 10);
+    addResource('negotiation', '자금', 10);
+    addResource('handiness', '이터니움', 10);
+    addResource('management', '자금', 15);
+    addResource('intelligence', '정보', 10);
+    const commandFactor = getSortieTraitApplicationFactor(traitCounts, 'command');
+    if (commandFactor && operationType === 'dive' && !isUnknownDive) preview.push(`지휘 다음 심도 권장 전투력 -${25 * commandFactor}`);
+    const explorationFactor = getSortieTraitApplicationFactor(traitCounts, 'exploration');
+    if (explorationFactor) preview.push(`탐색 인재 발견 확률 +${12.5 * explorationFactor * rewardMultiplier}%`);
+    return preview.length ? preview.join(' · ') : '활성 특성 효과 없음';
+}
+
+function applySortieTraitRewards(team, changes = [], rewardMultiplier = 1) {
+    const { traitCounts } = getTeamLeadershipTraits(team);
+    rewardMultiplier *= getTeamupTraitMultiplier(team);
+    const resourceLabels = { funds: '자금', eternium: '이터니움', information: '정보' };
+    const applyResourceBonus = (trait, resource, amount) => {
+        const factor = getSortieTraitApplicationFactor(traitCounts, trait);
+        if (!factor) return;
+        const roundedAmount = Math.floor((amount * factor * rewardMultiplier) / 5) * 5;
+        const before = game.resources[resource];
+        changeResource(resource, roundedAmount);
+        const actual = game.resources[resource] - before;
+        if (actual) changes.push({ label: `${characterTraitLabels[trait]} 성과 · ${resourceLabels[resource]}`, amount: actual, section: '특성 추가 성과' });
+    };
+
+    applyResourceBonus('insight', 'information', 10);
+    applyResourceBonus('negotiation', 'funds', 10);
+    applyResourceBonus('handiness', 'eternium', 10);
+    applyResourceBonus('management', 'funds', 15);
+    applyResourceBonus('intelligence', 'information', 10);
+
+    const explorationFactor = getSortieTraitApplicationFactor(traitCounts, 'exploration');
+    const discoveryChance = 12.5 * explorationFactor * rewardMultiplier;
+    if (discoveryChance > 0) {
+        const discoverySucceeded = Math.random() * 100 < discoveryChance;
+        if (!discoverySucceeded) {
+            changes.push({ label: `탐색 성과 · 인재 발견 실패 (${discoveryChance}% 판정)`, amount: 0, unit: '', section: '특성 추가 성과' });
+        } else {
+            const candidates = characterCatalog.filter(character =>
+                isRandomExplorationCharacterCandidate(character)
+                && !game.characters.some(person => person.id === character.id)
+            );
+            const rates = getRecruitmentRates(game.resources.reputation);
+            let recruited = chooseRecruitmentCharacter(candidates, rates, 'random', []);
+            if (!recruited) {
+                recruited = { name: pickRandomItem(genericRecruitPool.R), rarity: 'R', generic: true, region: null };
+            }
+            if (recruited) {
+                const nextCharacterId = Math.max(
+                    0,
+                    ...game.characters.map(person => Number(person.id) || 0),
+                    ...characterCatalog.map(character => Number(character.id) || 0)
+                ) + 1;
+                const discoveredCharacter = recruited.generic
+                    ? { id: nextCharacterId, name: recruited.name, rarity: recruited.rarity, region: null, generic: true, teamId: null, acquiredTurn: game.turn }
+                    : createCharacterInstance(recruited.id, game.turn);
+                if (discoveredCharacter) {
+                    game.characters.push(discoveredCharacter);
+                    recordCharacterDiscovery(discoveredCharacter);
+                    changes.push({ label: `탐색 성과 · ${discoveredCharacter.name} 영입`, amount: 1, unit: '명', section: '특성 추가 성과' });
+                    changes.push(...applyCharacterAcquisitionEffects(discoveredCharacter));
+                }
+            }
+        }
+    }
+    return changes;
+}
+
+function createSortieFollowupEvent({ operationType, operationName, difficulty, costs, rewards, team, outcome }) {
+    const isDive = operationType === 'dive';
+    const isUnknownDive = isDive && difficulty.level === 6;
+    const nextDifficulty = isDive
+        ? operationDifficultyLevels.find(level => level.level === difficulty.level + 1)
+        : operationDifficultyLevels.find(level => level.level === difficulty.level + 1);
+    const canContinue = outcome !== '실패' && (isUnknownDive || Boolean(nextDifficulty));
+    const followDifficulty = nextDifficulty || difficulty;
+    const rewardMultiplier = isUnknownDive ? 2 : 1;
+    const multiplier = isDive ? (isUnknownDive ? difficulty.multiplier : followDifficulty.multiplier) : followDifficulty.multiplier;
+    const followCosts = isUnknownDive
+        ? { funds: 75 }
+        : Object.fromEntries(Object.entries(costs).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
+    const followRewards = isUnknownDive
+        ? { eternium: 250, information: 50 }
+        : Object.fromEntries(Object.entries(rewards).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
+    const labels = { funds: '자금', eternium: '이터니움', information: '정보', reputation: '평판' };
+    const costPreview = Object.entries(followCosts).map(([resource, amount]) => `${labels[resource]} -${amount}`).join(' · ') || '비용 없음';
+    const rewardPreview = Object.entries(followRewards).map(([resource, amount]) => `${labels[resource]} +${amount}`).join(' · ') || '기본 보상 없음';
+    const traits = getTeamLeadershipTraits(team).traitCounts;
+    const teamPower = getOperationalTeamPower(team);
+    const commandFactor = getSortieTraitApplicationFactor(traits, 'command');
+    const commandReduction = isDive && !isUnknownDive ? 25 * commandFactor : 0;
+    const followRequiredPower = isUnknownDive ? null : Math.max(1, getTeamupRequiredPower(followDifficulty.requiredPower, [team]) - commandReduction);
+    const teamHasUr = game.characters.some(character => character.teamId === team.id
+        && getCharacterRarity(character) === 'UR'
+        && getCharacterBaseCombatPower(character) > 0);
+    const anomalySuccessChance = teamHasUr ? 60 : 40;
+    const squadModifiers = isUnknownDive ? { failureReduction: 0, greatSuccessBonus: 0 } : getSortieSquadModifiers([team]);
+    const chances = isUnknownDive ? null : getTeamupSortieChances(teamPower.total, followRequiredPower, squadModifiers);
+    const adjustedFailureChance = isUnknownDive ? 100 - anomalySuccessChance : chances.failure;
+    const greatSuccessChance = isUnknownDive
+        ? anomalySuccessChance * 0.3
+        : chances.great;
+    const successChance = isUnknownDive ? anomalySuccessChance : chances.success;
+    const eventId = `sortie-followup-${game.turn}-${++sortieFollowupSequence}`;
+    const continuation = {
+        operationType,
+        operationName,
+        difficulty: followDifficulty,
+        costs: followCosts,
+        rewards: followRewards,
+        teamId: team.id,
+        requiredPower: followRequiredPower,
+        baseRequiredPower: followDifficulty.requiredPower,
+        commandReduction,
+        isUnknownDive,
+        successChance: anomalySuccessChance,
+        traitRewardMultiplier: rewardMultiplier
+    };
+    const event = {
+        id: eventId,
+        type: 'sortie',
+        operationEvent: true,
+        source: '작전 지원',
+        title: isUnknownDive
+            ? '심도 측정 불가지역 다이브'
+            : isDive
+                ? `다이브 후속 작전 · 심도 ${followDifficulty.level}`
+                : nextDifficulty ? `${operationName} · ${nextDifficulty.rank}급 추가 계약` : `${operationName} · 상위 계약 없음`,
+        body: canContinue
+            ? isUnknownDive ? [
+                '심도 6의 회수 경로 너머에서 관측 한계를 벗어난 진입 신호가 확인됐습니다. 진입 선택은 턴을 소모하지 않습니다.',
+                `전투력 측정: ??? · 성공 판정 ${anomalySuccessChance}% (전대 내 UR 유닛 ${teamHasUr ? '보유' : '미보유'}) · 성공 후 대성공 판정 30%.`,
+                `진입 비용: 자금 -75 · 성공 보상: 이터니움 +250, 정보 +50 · 특성 추가 보상 ${rewardMultiplier}배.`,
+                `성공 시 특성 성과: ${getSortieTraitEffectPreview(teamPower.activeTraitCounts, operationType, teamPower.combatPowerBonusPercent, rewardMultiplier, true)}.`
+            ] : [
+                isDive
+                    ? `회수 지점 너머에서 심도 ${followDifficulty.level}로 이어지는 진입로가 확인됐습니다. 추가 심도에 진입해도 턴은 진행되지 않습니다.`
+                    : `작전 현장에서 추가 계약이 접수됐습니다. 현재보다 한 단계 높은 ${followDifficulty.rank}급 작전을 수행하며 턴은 진행되지 않습니다.`,
+                `전투력 ${teamPower.total} / 권장 ${followRequiredPower} · 실패 ${adjustedFailureChance}% · 성공 ${successChance}% · 대성공 ${greatSuccessChance}%.`,
+                `예상 비용: ${costPreview}. 기본 성공 보상: ${rewardPreview}${commandReduction ? `. 지휘 특성으로 요구 전투력 ${commandReduction} 감소` : ''}.`,
+                `성공 시 특성 성과: ${getSortieTraitEffectPreview(teamPower.activeTraitCounts, operationType, teamPower.combatPowerBonusPercent)}.`
+            ]
+            : [outcome === '실패'
+                ? '본 작전이 실패해 추가 목표를 수행할 수 없습니다. 현장을 정리하고 귀환합니다.'
+                : isDive
+                    ? '현재 다이브에서 진입 가능한 최대 심도에 도달했습니다. 작전을 종료합니다.'
+                    : 'S급이 최고 등급이므로 더 높은 추가 계약은 없습니다. 작전을 종료합니다.'],
+        choices: canContinue ? [
+            {
+                label: isDive ? '다음 심도 진입' : `${followDifficulty.rank}급 추가 계약을 수락한다`,
+                result: isUnknownDive ? '심도 측정 불가지역 다이브' : isDive ? `심도 ${followDifficulty.level} 추가 작전` : `${followDifficulty.rank}급 추가 계약 작전`,
+                previewText: isUnknownDive
+                    ? `비용 ${costPreview} · 성공 보상 ${rewardPreview} · 특성 추가 보상 2배 · 성공 ${anomalySuccessChance}%, 성공 후 대성공 30%`
+                    : `비용 ${costPreview} · 기본 보상 ${rewardPreview} · ${getSortieTraitEffectPreview(teamPower.activeTraitCounts, operationType, teamPower.combatPowerBonusPercent)}`,
+                effects: Object.entries(followCosts).map(([resource, amount]) => ({ resource, amount: -amount })),
+                sortieContinuation: continuation
+            },
+            { label: '현재 작전을 종료하고 귀환한다', result: '잔여 작전을 종료하고 귀환했습니다.', previewText: '추가 비용 및 보상 없음', effects: [] }
+        ] : [
+            { label: '확인하고 귀환한다', result: '작전을 종료하고 귀환했습니다.', previewText: '추가 비용 및 보상 없음', effects: [] }
+        ]
+    };
+    confirmedEventDefinitions.push(event);
+    game.pendingConfirmedEvents.push(event.id);
+}
+
+function resolveSortieContinuation(continuation) {
+    const team = game.teams.find(candidate => candidate.id === continuation.teamId);
+    if (!team) return [{ label: '편성 전대를 찾을 수 없어 추가 작전을 취소했습니다.', amount: 0, unit: '' }];
+    const power = getOperationalTeamPower(team);
+    const requiredPower = continuation.requiredPower;
+    const modifiers = continuation.isUnknownDive
+        ? { failureReduction: 0, greatSuccessBonus: 0 }
+        : getSortieSquadModifiers([team]);
+    const chances = continuation.isUnknownDive ? null : getTeamupSortieChances(power.total, requiredPower, modifiers);
+    const adjustedFailureChance = continuation.isUnknownDive
+        ? 100 - continuation.successChance
+        : chances.failure;
+    const greatSuccessChance = continuation.isUnknownDive
+        ? continuation.successChance * 0.3
+        : chances.great;
+    const successChance = continuation.isUnknownDive
+        ? continuation.successChance
+        : chances.success;
+    Object.entries(continuation.costs).forEach(([resource, amount]) => changeResource(resource, -amount));
+
+    const rollOutcome = () => {
+        const roll = Math.random() * 100;
+        return continuation.isUnknownDive
+            ? roll >= successChance ? '실패' : Math.random() < 0.3 ? '대성공' : '성공'
+            : roll < adjustedFailureChance ? '실패' : roll < adjustedFailureChance + successChance ? '성공' : '대성공';
+    };
+    const outcome = continuation.isUnknownDive ? rollOutcome() : resolveCharacterBattleOutcome([team], rollOutcome, { sortie: true });
+    const rewardMultiplier = outcome === '대성공' ? 2 : outcome === '성공' ? 1 : 0;
+    const changes = Object.entries(continuation.costs).map(([resource, amount]) => ({
+        label: { funds: '자금 비용', eternium: '이터니움 비용' }[resource] || resource,
+        amount: -amount,
+        section: '추가 작전 비용'
+    }));
+    refundKarinSortieCosts(team, continuation.costs, outcome, changes);
+    applyTeamupRewards(team, changes);
+    changes.push(...awardTeamBond([team], outcome === '실패' ? 'sortieFailure' : outcome === '대성공' ? 'sortieGreatSuccess' : 'sortieSuccess'));
+    changes.push({
+        label: `성공 시 특성 성과 · ${getSortieTraitEffectPreview(power.activeTraitCounts, continuation.operationType, power.combatPowerBonusPercent)}`,
+        amount: 0,
+        unit: '',
+        section: '특성 적용'
+    });
+    if (rewardMultiplier) {
+        Object.entries(continuation.rewards).forEach(([resource, amount]) => {
+            const before = game.resources[resource];
+            changeResource(resource, Math.min(amount * rewardMultiplier, game.maxResources[resource] - before));
+            const actual = game.resources[resource] - before;
+            if (actual) changes.push({ label: labelsForSortieResource(resource), amount: actual, section: '추가 작전 기본 보상' });
+        });
+        applySortieTraitRewards(team, changes, continuation.traitRewardMultiplier || 1);
+    }
+    changes.push({
+        label: continuation.isUnknownDive
+            ? `심도 측정 불가지역 판정 · ${outcome} · 전투력 ??? · 성공 ${successChance}% · 성공 후 대성공 30%`
+            : `추가 작전 판정 · ${outcome} · 전투력 ${power.total} / 권장 ${requiredPower}`,
+        amount: 0,
+        unit: '',
+        section: '작전 판정'
+    });
+    game.operationRecords.unshift({
+        name: `${team.name} · ${continuation.isUnknownDive ? '심도 측정 불가지역 다이브' : `${continuation.operationName}${continuation.operationType === 'dive' ? ` · 심도 ${continuation.difficulty.level}` : ` · ${continuation.difficulty.rank}급 추가 계약`}`}`,
+        result: `추가 작전 ${outcome}`,
+        description: continuation.isUnknownDive
+            ? `전투력 ??? · 성공 판정 ${successChance}% · 성공 후 대성공 30% · 실패 ${adjustedFailureChance}% · 턴 소모 없음`
+            : `전투력 ${power.total} / 권장 ${requiredPower} · 성공 ${successChance}% · 대성공 ${greatSuccessChance}% · 실패 ${adjustedFailureChance}% · 턴 소모 없음`,
+        episode: game.episode,
+        turn: game.turn
+    });
+    updateOperationsNotification();
+    return [{ label: `추가 작전 ${outcome}`, amount: 0, unit: '', section: '작전 판정' }, ...changes];
+}
+
+function labelsForSortieResource(resource) {
+    return { funds: '자금', eternium: '이터니움', information: '정보', reputation: '평판' }[resource] || resource;
+}
+
 function executeSortie(type, siteId = null, activeOperationId = null) {
     const operationTypes = {
         dive: {
@@ -4847,33 +5776,29 @@ function executeSortie(type, siteId = null, activeOperationId = null) {
 
     const selectedTeamIds = [...document.querySelectorAll('[data-sortie-team]:checked')].map(input => Number(input.value));
     const selectedTeams = game.teams.filter(team => selectedTeamIds.includes(team.id));
-    if (selectedTeams.length < 1 || selectedTeams.length > 3) {
-        showActionToast('출격 불가', [{ label: '출격 전대를 1개 이상, 최대 3개까지 선택하세요.', amount: 0, unit: '' }]);
+    if (selectedTeams.length < 1 || selectedTeams.length > SORTIE_TEAM_LIMITS.standard) {
+        showActionToast('출격 불가', [{ label: '일반 출격 전대를 하나 선택하세요.', amount: 0, unit: '' }]);
         return;
     }
 
-    const totalPower = selectedTeams.reduce((total, team) => total + getTeamCombatPower(game.characters.filter(person => person.teamId === team.id)).total, 0);
-    const requiredPower = selectedDifficulty?.requiredPower || activeRecord?.requiredPower || 0;
+    const sortieTeams = selectedTeams.map(team => ({ team, power: getOperationalTeamPower(team) }));
+    const totalPower = sortieTeams.reduce((total, entry) => total + entry.power.total, 0);
+    const baseRequiredPower = selectedDifficulty?.requiredPower || activeRecord?.requiredPower || 0;
+    const requiredPower = baseRequiredPower ? getTeamupRequiredPower(baseRequiredPower, selectedTeams) : 0;
     if (!selectedDifficulty || requiredPower <= 0) {
         showActionToast('작전 난이도 확인 불가', [{ label: '선택한 작전의 권장 전투력을 확인할 수 없습니다.', amount: 0, unit: '' }]);
         return;
     }
 
     const squadModifiers = getSortieSquadModifiers(selectedTeams);
-    const failureChance = totalPower < requiredPower
-        ? Math.min(100, Math.ceil(((requiredPower - totalPower) / requiredPower) * 100))
-        : 0;
-    const adjustedFailureChance = Math.max(0, failureChance - squadModifiers.failureReduction);
-    const greatSuccessChance = totalPower >= requiredPower
-        ? Math.min(30, Math.floor((totalPower - requiredPower) / 30) * 10 + squadModifiers.greatSuccessBonus)
-        : 0;
-    const successChance = 100 - adjustedFailureChance - greatSuccessChance;
+    const { failure: adjustedFailureChance, great: greatSuccessChance, success: successChance } =
+        getTeamupSortieChances(totalPower, requiredPower, squadModifiers);
 
     const multiplier = selectedDifficulty.multiplier;
-    operation.costs = Object.fromEntries(Object.entries(operation.costs).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
-    operation.rewards = Object.fromEntries(Object.entries(operation.rewards).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
+    const scaledCosts = Object.fromEntries(Object.entries(operation.costs).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
+    const scaledRewards = Object.fromEntries(Object.entries(operation.rewards).map(([resource, amount]) => [resource, Math.round(amount * multiplier)]));
 
-    const insufficientResource = Object.entries(operation.costs).find(
+    const insufficientResource = Object.entries(scaledCosts).find(
         ([resource, cost]) => game.resources[resource] < cost
     );
 
@@ -4895,41 +5820,69 @@ function executeSortie(type, siteId = null, activeOperationId = null) {
     }
 
     const teamNames = selectedTeams.map(team => team.name);
+    const leadershipRows = sortieTeams.flatMap(({ team, power }) => {
+        const holders = power.leadership.holders;
+        const rolesText = holders.length
+            ? holders.map(holder => `${holder.title} ${getCharacterDisplayName(holder.character)} [${holder.traits.map(trait => characterTraitLabels[trait] || trait).join(', ') || '특성 없음'}]`).join(' · ')
+            : '전대장과 부전대장이 지정되지 않았습니다.';
+        return [
+            { label: rolesText, amount: 0, unit: '', section: '전대 및 적용 특성' },
+            { label: `성공 시 특성 성과 · ${getSortieTraitEffectPreview(power.activeTraitCounts, operationType, power.combatPowerBonusPercent)}`, amount: 0, unit: '', section: '전대 및 적용 특성' },
+            ...(power.traitPowerBonus > 0 ? [{ label: '전투 특성 전투력 보정', amount: power.traitPowerBonus, section: '추가 작전 성과' }] : [])
+        ];
+    });
     const changes = [
         { label: '권장 전투력', amount: requiredPower, showSign: false },
         { label: '현재 전투력', amount: totalPower, showSign: false, emphasis: totalPower < requiredPower ? 'warning' : '' },
         { label: '실패 확률', amount: adjustedFailureChance, unit: '%', showSign: false, emphasis: adjustedFailureChance > 0 ? 'warning' : '' },
         { label: '성공 확률', amount: successChance, unit: '%', showSign: false },
         { label: '대성공 확률', amount: greatSuccessChance, unit: '%', showSign: false },
-        ...Object.entries(operation.costs).map(([resource, amount]) => ({
+        ...leadershipRows,
+        ...Object.entries(scaledCosts).map(([resource, amount]) => ({
             label: { funds: '자금 비용', eternium: '이터니움 비용' }[resource],
-            amount: -amount
+            amount: -amount,
+            section: '기본 비용'
         })),
-        ...Object.entries(operation.rewards).map(([resource, amount]) => ({
+        ...Object.entries(scaledRewards).map(([resource, amount]) => ({
             label: `성공 보상 · ${{ funds: '자금', eternium: '이터니움', information: '정보', reputation: '평판' }[resource]}`,
-            amount: Math.min(amount, game.maxResources[resource] - game.resources[resource])
+            amount: Math.min(amount, game.maxResources[resource] - game.resources[resource]),
+            section: '기본 보상'
         }))
     ];
 
     showTurnConfirm(`${operation.name} 출격`, changes, () => {
-        Object.entries(operation.costs).forEach(([resource, amount]) => {
+        Object.entries(scaledCosts).forEach(([resource, amount]) => {
             changeResource(resource, -amount);
         });
 
-        const roll = Math.random() * 100;
-        const outcome = roll < adjustedFailureChance
-            ? '실패'
-            : roll < adjustedFailureChance + successChance
-                ? '성공'
-                : '대성공';
+        const outcome = resolveCharacterBattleOutcome(selectedTeams, () => {
+            const roll = Math.random() * 100;
+            return roll < adjustedFailureChance ? '실패' : roll < adjustedFailureChance + successChance ? '성공' : '대성공';
+        }, { sortie: true });
         const rewardMultiplier = outcome === '대성공' ? 2 : outcome === '성공' ? 1 : 0;
-        const resultChanges = Object.entries(operation.costs).map(([resource, amount]) => ({
+        const resultChanges = Object.entries(scaledCosts).map(([resource, amount]) => ({
             label: { funds: '자금', eternium: '이터니움' }[resource],
-            amount: -amount
+            amount: -amount,
+            section: '기본 비용'
         }));
+        refundKarinSortieCosts(selectedTeams[0], scaledCosts, outcome, resultChanges);
+        applyTeamupRewards(selectedTeams[0], resultChanges);
+        resultChanges.push(...awardTeamBond(selectedTeams, outcome === '실패' ? 'sortieFailure' : outcome === '대성공' ? 'sortieGreatSuccess' : 'sortieSuccess'));
+
+        sortieTeams.forEach(({ power }) => {
+            if (power.activeTraitCounts.size) {
+                const activeTraits = [...power.activeTraitCounts.entries()]
+                    .map(([trait, count]) => `${characterTraitLabels[trait] || trait}${count > 1 ? ' ×1.5' : ''}`)
+                    .join(' · ');
+                resultChanges.push({ label: `적용 특성 · ${activeTraits || '없음'}`, amount: 0, unit: '', section: '추가 작전 성과' });
+            }
+            if (power.traitPowerBonus > 0) {
+                resultChanges.push({ label: '전투 특성 전투력 보정', amount: power.traitPowerBonus, section: '추가 작전 성과' });
+            }
+        });
 
         if (rewardMultiplier > 0) {
-            Object.entries(operation.rewards).forEach(([resource, amount]) => {
+            Object.entries(scaledRewards).forEach(([resource, amount]) => {
                 const actualAmount = Math.min(
                     amount * rewardMultiplier,
                     game.maxResources[resource] - game.resources[resource]
@@ -4937,9 +5890,11 @@ function executeSortie(type, siteId = null, activeOperationId = null) {
                 changeResource(resource, actualAmount);
                 resultChanges.push({
                     label: { funds: '자금', eternium: '이터니움', information: '정보', reputation: '평판' }[resource],
-                    amount: actualAmount
+                    amount: actualAmount,
+                    section: '기본 보상'
                 });
             });
+            applySortieTraitRewards(selectedTeams[0], resultChanges);
         }
         resultChanges.push({
             label: `판정 · ${teamNames.join(' · ')} 전대 전투력 ${totalPower} / 권장 ${requiredPower}`,
@@ -4954,6 +5909,16 @@ function executeSortie(type, siteId = null, activeOperationId = null) {
             activeRecord.result = `작전 ${outcome}`;
             activeRecord.description = `${teamNames.join(' · ')} 전대가 전투력 ${totalPower}으로 작전을 수행했습니다. 성공 ${successChance}% · 대성공 ${greatSuccessChance}% · 실패 ${adjustedFailureChance}%.`;
         }
+
+        createSortieFollowupEvent({
+            operationType,
+            operationName: operation.name,
+            difficulty: selectedDifficulty,
+            costs: operation.costs,
+            rewards: operation.rewards,
+            team: selectedTeams[0],
+            outcome
+        });
 
         // 현재 출격 페이지 기록을 상황판으로 대체해, 뒤로 가기로 같은 출격 화면을 다시 거치지 않게 합니다.
         navigateTo('dashboard', { replaceHistory: true });
@@ -4992,12 +5957,74 @@ function saveMetaProgress() {
     }
 }
 
-function currentPreservationCandidates() {
-    return metaProgress.lastRunCharacterIds
-        .map(id => characterCatalog.find(character => character.id === id))
-        .filter(character => character
-            && character.id !== managementStartCharacterId
-            && ['N', 'R', 'SR'].includes(character.rarity));
+function isHeadhuntRarityUnlocked(rarity) {
+    // 에피소드 3 클리어가 구현되면 해당 클리어 기록을 확인하도록 변경합니다.
+    return headhuntRarities.includes(rarity) && rarity !== 'UR';
+}
+
+function isHeadhuntEligible(character) {
+    return Boolean(character
+        && headhuntRarities.includes(character.rarity)
+        && !character.awakeningOnly
+        && !character.generic
+        && isHeadhuntRarityUnlocked(character.rarity)
+        && (metaProgress.discoveredCharacterIds || []).includes(character.id));
+}
+
+function renderHeadhuntInventory() {
+    return `<div class="headhunt-inventory"><strong>보유중인 헤드헌팅 권</strong><div class="headhunt-tickets">${headhuntRarities.map(rarity =>
+        `<span class="archive-tag archive-tag-rarity rarity-${rarity.toLowerCase()} ${isHeadhuntRarityUnlocked(rarity) ? '' : 'headhunt-locked'}">${rarity} ${metaProgress.headhuntTickets[rarity] || 0}개${isHeadhuntRarityUnlocked(rarity) ? '' : ' · 잠김'}</span>`
+    ).join('')}</div></div>`;
+}
+
+function renderHeadhuntShop() {
+    return `<section class="observatory-preserve"><div class="observatory-category">04 / 인물 영입</div>
+        <h3>헤드헌팅 권</h3><p class="observatory-card-desc">구매 후 인물 도감에서 사용합니다. 사용 전까지 영구 보관됩니다. 도감에 추가된 인물에게만 사용 가능합니다.</p>
+        <div class="observatory-preserve-list">${headhuntRarities.map(rarity => {
+            const locked = !isHeadhuntRarityUnlocked(rarity);
+            const cost = headhuntTicketCosts[rarity];
+            return `<article class="observatory-preserve-item"><strong>${rarity} 헤드헌팅 권</strong>
+                <p>보유 ${metaProgress.headhuntTickets[rarity] || 0}개${locked ? ' · 에피소드 3 클리어 후 개방 예정' : ''}</p>
+                ${locked
+                    ? '<span class="headhunt-shop-locked">구매 잠김</span>'
+                    : `<button type="button" class="secondary-button" data-buy-headhunt="${rarity}" ${observatoryBusy || metaProgress.alterium < cost ? 'disabled' : ''}>얼터니움 ${cost} · 구매</button>`}</article>`;
+        }).join('')}</div></section>`;
+}
+
+function buyHeadhuntTicket(rarity) {
+    const cost = headhuntTicketCosts[rarity];
+    if (!headhuntRarities.includes(rarity) || !cost || observatoryBusy
+        || !isHeadhuntRarityUnlocked(rarity) || metaProgress.alterium < cost) return;
+    metaProgress.alterium -= cost;
+    metaProgress.headhuntTickets[rarity] += 1;
+    saveMetaProgress();
+    renderWorldlineObservatory();
+    typeObservatoryDialogue(Boolean(metaProgress.lastRunResult));
+}
+
+function useHeadhuntTicket(id) {
+    const character = characterCatalog.find(entry => entry.id === id);
+    if (!isHeadhuntEligible(character) || !metaProgress.headhuntTickets[character.rarity]) return;
+    if (metaProgress.pendingHeadhuntIds.includes(id)) return;
+    if (runActive && (!isCharacterEpisodeUnlocked(character) || game.characters.some(person => person.id === id))) return;
+    if (!runActive && (initialCharacterIds.includes(id) || id === managementStartCharacterId
+        || (id === 65 && metaProgress.upgrades.sigma))) return;
+
+    metaProgress.headhuntTickets[character.rarity] -= 1;
+    if (runActive) {
+        const instance = createCharacterInstance(id, game.turn);
+        game.characters.push(instance);
+        recordCharacterDiscovery(instance);
+        const changes = applyCharacterAcquisitionEffects(instance);
+        saveMetaProgress();
+        renderCharacterArchive();
+        updateUI();
+        showActionToast(`${character.name} 영입`, [{ label: '헤드헌팅', amount: 1, unit: '명' }, ...changes]);
+    } else {
+        metaProgress.pendingHeadhuntIds.push(id);
+        saveMetaProgress();
+        renderMainMenu('characters');
+    }
 }
 
 function recordCharacterDiscovery(characterOrId) {
@@ -5006,12 +6033,13 @@ function recordCharacterDiscovery(characterOrId) {
     metaProgress.discoveredCharacterIds ||= [];
     if (metaProgress.discoveredCharacterIds.includes(characterId)) return;
     metaProgress.discoveredCharacterIds.push(characterId);
+    refreshArchiveUnlocks();
     saveMetaProgress();
 }
 
 function getDiscoveredCharacterIds() {
     const discovered = new Set(metaProgress.discoveredCharacterIds || []);
-    (game.characters || []).forEach(character => {
+    (runActive ? game.characters : []).forEach(character => {
         if (!character.generic && characterCatalog.some(entry => entry.id === character.id)) discovered.add(character.id);
     });
     return discovered;
@@ -5025,20 +6053,35 @@ function renderCharacterArchiveCard(character, discoveredIds) {
     const power = getCharacterBaseCombatPower({ id: character.id, rarity: character.rarity, name: character.name });
     const recruitmentStatus = character.specialAcquisitionOnly
         ? { label: '특수 획득', className: 'is-special' }
-        : character.enabled
+        : character.enabled || character.recruitmentAvailable
             ? { label: '영입 가능', className: 'is-available' }
             : { label: '영입 제한', className: 'is-disabled' };
     const location = character.region ? getWorldMapLocation(character.region).name : '소속 미지정';
-    const description = character.passiveDescription || (character.awakeningOnly ? '각성 형태 인물 데이터' : `${character.squad || '독립'} 소속 인물 데이터`);
+    const teamupNames = getCharacterTeamupNames(character).join(' / ');
+    const description = character.passiveDescription || (character.awakeningOnly ? '각성 형태 인물 데이터' : `${teamupNames || '독립'} 소속 인물 데이터`);
     const tags = [
         `<span class="archive-tag archive-tag-rarity rarity-${character.rarity.toLowerCase()}">${escapeHTML(character.rarity)}</span>`,
         '<span class="archive-tag archive-tag-status is-known">기록 확인</span>',
         `<span class="archive-tag archive-tag-recruitment ${recruitmentStatus.className}">${recruitmentStatus.label}</span>`,
         character.personnelType ? `<span class="archive-tag archive-tag-personnel archive-tag-personnel-${escapeHTML(character.personnelType)}">${escapeHTML(personnelTypeLabels[character.personnelType] || character.personnelType)}</span>` : '',
-        ...(character.traits || []).map(trait => `<span class="archive-tag archive-tag-type">${escapeHTML(characterTraitLabels[trait] || trait)}</span>`),
+        ...(character.traits || []).map((trait, index) => {
+            const required = getTraitUnlockLevel(character.traits, index);
+            const locked = getBondLevel(character.id) < required;
+            return `<span class="archive-tag archive-tag-type ${locked ? 'is-locked-trait' : ''}">${escapeHTML(characterTraitLabels[trait] || trait)}${locked ? ' · Lv.' + required + ' 잠김' : ''}</span>`;
+        }),
         character.awakeningOnly ? '<span class="archive-tag archive-tag-type">각성형</span>' : ''
     ].filter(Boolean).join('');
-    return `<article class="archive-card"><div class="archive-tags">${tags}</div><h3>${escapeHTML(character.name)}</h3><p>${escapeHTML(character.squad || '소속 기록 없음')} · ${escapeHTML(location)}</p><p>기본 전투력 ${power}</p><p>${escapeHTML(description)}</p></article>`;
+    const owned = runActive && game.characters.some(person => person.id === character.id);
+    const pending = metaProgress.pendingHeadhuntIds.includes(character.id);
+    const startMember = !runActive && (initialCharacterIds.includes(character.id)
+        || character.id === managementStartCharacterId || (character.id === 65 && metaProgress.upgrades.sigma));
+    const locked = runActive && !isCharacterEpisodeUnlocked(character);
+    const tickets = metaProgress.headhuntTickets[character.rarity] || 0;
+    const headhunt = character.awakeningOnly ? '<p>각성으로만 획득할 수 있습니다.</p>'
+        : !isHeadhuntEligible(character) ? '<p>에피소드 3 클리어 후 UR 헤드헌팅이 개방될 예정입니다.</p>'
+        : `<button type="button" class="secondary-button" data-use-headhunt="${character.id}" ${owned || pending || startMember || locked || !tickets ? 'disabled' : ''}>
+            ${owned ? '현재 합류 중' : pending ? '다음 회차 합류 예정' : startMember ? '시작 시 합류' : locked ? '2부 개방 후 영입 가능' : !tickets ? '헤드헌팅 권 부족' : '헤드헌팅 권 사용'}</button>`;
+    return `<article class="archive-card"><div class="archive-tags">${tags}</div><h3>${escapeHTML(character.name)}</h3><p>${escapeHTML(teamupNames || '소속 기록 없음')} · ${escapeHTML(location)}</p><p>기본 전투력 ${power}</p><p>${escapeHTML(description)}</p>${renderBondDetails(character)}${headhunt}</article>`;
 }
 
 function getObservatoryPersona() {
@@ -5104,13 +6147,14 @@ function renderWorldlineObservatory() {
         currentEffect: hopeLevel ? `시작 인과율 +${hopeLevel * 5}%` : '추가 효과 없음', nextEffect: `시작 인과율 +${(hopeLevel + 1) * 5}%` });
     const sigmaMarkup = renderObservatoryUpgradeCard({ key: 'sigma', name: '코드: Σ', description: '해금 시 이후 모든 새 회차에 시그마가 합류합니다.', level: sigmaLevel, maxLevel: 1, cost: 25,
         currentEffect: sigmaLevel ? '시그마 시작 합류' : '미해금', nextEffect: '시그마 시작 합류', owned: sigmaLevel > 0 });
-    const candidates = currentPreservationCandidates();
-    const pending = metaProgress.pendingPreservedCharacterId ? characterCatalog.find(character => character.id === metaProgress.pendingPreservedCharacterId) : null;
-    const preserveMarkup = pending
-        ? `<p class="meta-description">${escapeHTML(pending.name || '선택 인물')} · 다음 회차 시작 시 합류 예정 (얼터니움 15 사용)</p>`
-        : candidates.length
-            ? `<div class="observatory-preserve-list">${candidates.map(character => `<article class="observatory-preserve-item"><div class="observatory-card-top"><strong>${escapeHTML(character.name)}</strong><span class="observatory-level">${escapeHTML(character.rarity)}</span></div><p>${escapeHTML(character.squad || '소속 기록 없음')} · 다음 회차에 합류</p><button type="button" class="secondary-button" data-preserve-character="${character.id}" ${observatoryBusy || metaProgress.alterium < 15 ? 'disabled' : ''}>기록 보존 · 얼터니움 15</button></article>`).join('')}</div>`
-            : '<p class="meta-description">이전 회차에서 기록된 SR 이하 인물이 없습니다. 회차 종료 후 획득 인물이 보존 후보로 등록됩니다.</p>';
+    const purificationLevel = Math.min(purificationUpgradeCosts.length, metaProgress.upgrades.purification || 0);
+    const purificationMarkup = renderObservatoryUpgradeCard({
+        key: 'purification', name: '정화력 강화', description: '회차 정산 시 획득하는 얼터니움의 배율을 높입니다.',
+        level: purificationLevel, maxLevel: purificationUpgradeCosts.length,
+        cost: purificationUpgradeCosts[purificationLevel],
+        currentEffect: `얼터니움 획득 ×${(1 + purificationLevel / 5).toFixed(1)}`,
+        nextEffect: `얼터니움 획득 ×${(1 + (purificationLevel + 1) / 5).toFixed(1)}`
+    });
     const result = metaProgress.lastRunResult
         ? `<div class="observatory-last-run"><span><strong>이전 회차 정산</strong> · ${metaProgress.lastRunResult === 'victory' ? '전면전 승리' : '작전 종료'} / 인과율 ${metaProgress.lastRunCausality ?? 0}%</span><span>획득 얼터니움 <strong>+${metaProgress.lastRunAlterium || 0}</strong></span></div>`
         : '<div class="observatory-last-run"><span><strong>관측 기록</strong> · 첫 세계선 진입 준비 완료</span><span>이전 회차 정산 기록 없음</span></div>';
@@ -5120,9 +6164,10 @@ function renderWorldlineObservatory() {
             <div class="observatory-header-meta"><div class="observatory-run"><span class="observatory-label">WORLDLINE</span><strong>${String(metaProgress.endedRuns + 1).padStart(2, '0')}</strong></div><div class="observatory-wallet"><span class="observatory-label">ALTERIUM</span><strong data-observatory-wallet>${metaProgress.alterium}</strong></div><button type="button" class="secondary-button" data-observatory-action="close" ${observatoryBusy ? 'disabled' : ''}>관측실 나가기</button></div></header>
         ${result}
         <div class="observatory-layout"><aside class="observatory-advisor ${persona.isSigma ? 'is-sigma' : 'is-hive-control'}"><div class="observatory-label">OBSERVATION ASSISTANT</div><div class="advisor-placeholder" aria-label="추후 조력자 일러스트로 교체할 수 있는 관측실 아바타 영역"><div class="advisor-insignia">${persona.insignia}</div></div><div class="advisor-caption">${persona.caption}</div><h2 class="advisor-name">${persona.name}</h2><p id="observatory-dialogue" class="advisor-dialogue" aria-live="polite">${escapeHTML(persona.dialogue)}</p></aside>
-            <section class="observatory-upgrades" aria-label="회차 강화 항목"><div class="observatory-section-heading"><div><div class="observatory-kicker">PERSISTENT RECORDS</div><h2>계승 기록 보정</h2></div><span class="meta-muted">구매한 효과는 다음 회차 시작 시 적용됩니다.</span></div>
+            <section class="observatory-upgrades" aria-label="회차 강화 항목"><div class="observatory-section-heading"><div><div class="observatory-kicker">PERSISTENT RECORDS</div><h2>계승 기록 보정</h2></div><span class="meta-muted">강화 효과는 회차를 넘어 유지됩니다.</span></div>
                 <div class="observatory-category">01 / 성장 부스트</div><div class="observatory-upgrade-grid">${growthMarkup}</div><div class="observatory-category">02 / 인과율 보정 및 특수 기록</div><div class="observatory-upgrade-grid">${hopeMarkup}${sigmaMarkup}</div>
-                <section class="observatory-preserve"><div class="observatory-card-top"><div><div class="observatory-category" style="margin:0">03 / 인물 기록</div><h3 style="margin-top:6px">세계선 기록 보존</h3></div><span class="observatory-level">회차당 1명 · SR 이하</span></div><p class="observatory-card-desc">이전 회차에서 획득한 인물을 보존해 다음 세계선 시작 인원에 합류시킵니다. 보존 비용은 얼터니움 15입니다.</p>${preserveMarkup}</section>
+                <div class="observatory-category">03 / 정산 보정</div><div class="observatory-upgrade-grid">${purificationMarkup}</div>
+                ${renderHeadhuntShop()}
             </section></div>
         <footer class="observatory-footer"><span class="observatory-footer-note">강화 내용과 보유 얼터니움은 현재 회차 진행 데이터와 분리해 기록됩니다.</span><button type="button" class="primary-button observatory-start" data-observatory-action="start" ${observatoryBusy ? 'disabled' : ''}>다음 세계선 관측 개시　→</button></footer>`;
 }
@@ -5200,7 +6245,7 @@ function renderMainMenu(section = activeMenuSection) {
             ${metaProgress.lastRunResult ? `<section class="meta-panel"><strong>최근 회차 · ${metaProgress.lastRunResult === 'victory' ? '전면전 승리' : '작전 종료'}</strong><p class="meta-muted">인과율 ${metaProgress.lastRunCausality}% 기준으로 회차 보상을 정산했습니다.</p></section>` : ''}
             <div class="meta-menu-actions">
                 <button type="button" class="primary-button" data-menu-action="start">${metaProgress.endedRuns ? '다음 회차 시작' : '작전 개시'}</button>
-                <button type="button" class="secondary-button" data-menu-action="upgrades">회차 업그레이드</button>
+                <button type="button" class="secondary-button" data-menu-action="upgrades">얼터니움 강화</button>
                 <button type="button" class="secondary-button" data-menu-action="characters">인물 도감</button>
                 <button type="button" class="secondary-button" data-menu-action="events">이벤트 보상 기록</button>
                 <button type="button" class="secondary-button" data-menu-action="tutorial">튜토리얼</button>
@@ -5213,7 +6258,7 @@ function renderMainMenu(section = activeMenuSection) {
 
     if (section === 'characters') {
         const discoveredIds = getDiscoveredCharacterIds();
-        content.innerHTML = `${returnButton}<section class="meta-panel"><div class="meta-panel-header"><div><div class="meta-eyebrow">PERSONNEL ARCHIVE</div><h2>인물 도감</h2></div><span class="meta-muted">한 번이라도 조우한 인물만 정보가 공개됩니다.</span></div><div class="meta-grid">${characterCatalog.map(character => renderCharacterArchiveCard(character, discoveredIds)).join('')}</div></section>`;
+        content.innerHTML = `${returnButton}<section class="meta-panel"><div class="meta-panel-header"><div><div class="meta-eyebrow">PERSONNEL ARCHIVE</div><h2>인물 도감</h2><p class="meta-muted">활성 및 미활성 인물의 등급, 소속, 전투 정보를 확인합니다.</p></div></div>${renderArchiveProgress()}${renderHeadhuntInventory()}<div class="meta-grid">${characterCatalog.map(character => renderCharacterArchiveCard(character, discoveredIds)).join('')}</div></section>`;
         return;
     }
 
@@ -5259,13 +6304,16 @@ function getDiscoveredRandomEvents() {
 function isRandomExplorationCharacterCandidate(character) {
     // 무작위 탐색은 지역과 활성 플래그에 관계없이 일반 로스터 전체를 대상으로 합니다.
     // 각성 전용·별도 특수 획득 전용 인물은 각각의 전용 획득 경로를 유지합니다.
-    return !character.awakeningOnly
+    return isCharacterEpisodeUnlocked(character)
+        && !character.awakeningOnly
         && !character.specialAcquisitionOnly
+        && !character.directRecruitment
         && !character.nonCombat;
 }
 
 function isRandomRecruitmentCandidate(character) {
     return isRandomExplorationCharacterCandidate(character)
+        || (character.directRecruitment && isNormalRecruitCandidate(character))
         || (isRecruitmentCandidate(character)
             && character.rarity === 'UR'
             && character.specialAcquisitionOnly);
@@ -5277,19 +6325,22 @@ function renderEventArchiveCards() {
     if (!discoveredEvents.length) {
         return '<div class="empty-state compact"><div class="empty-state-icon">⌕</div><h3>확인된 사건 기록이 없습니다</h3><p>랜덤 이벤트를 한 번이라도 열람하면 이곳에 기록됩니다.</p></div>';
     }
-    return discoveredEvents.map(({ episode, category, event }) => `
+    return discoveredEvents.map(({ episode, category, event }) => {
+        const archiveChoices = typeof event.buildChoices === 'function'
+            ? event.buildChoices()
+            : event.choices || [];
+        return `
         <article class="archive-card">
             <div class="archive-tags"><span class="archive-tag">EPISODE ${escapeHTML(episode)}</span><span class="archive-tag">${categoryNames[category]}</span>${event.eventGroup ? `<span class="archive-tag">${escapeHTML(event.eventGroup)}</span>` : ''}${event.condition ? '<span class="archive-tag">조건부</span>' : ''}</div>
             <h3>${escapeHTML(event.title)}</h3>
             <p>${escapeHTML((event.body || []).join(' '))}</p>
-            ${(event.choices || []).map(choice => {
+            ${archiveChoices.map(choice => {
                 const check = choice.probabilityCheck;
                 const pieces = [];
                 if (choice.effects?.length) pieces.push(getEffectPreview(choice.effects));
                 if (check) pieces.push(`기본 성공 확률 ${check.baseChance}% (붕괴율 반영)`, `판정 비용: ${getEffectPreview(check.costs || [])}`, `성공 시: ${check.successRecruitRandomCharacter ? '무작위 인물 1명 영입' : getEffectPreview(check.successEffects || [])}`, `실패 시: ${getEffectPreview(check.failureEffects || [])}`);
                 if (choice.recruitRandomCharacter) pieces.push('무작위 인물 1명 영입 판정');
-                if (choice.traitCharacterSelection) pieces.push(`${characterTraitLabels[choice.traitCharacterSelection.trait]} 특성 인물을 선택해 판정`);
-                if (choice.traitCheck) pieces.push(`${characterTraitLabels[choice.traitCheck.trait]} ${choice.traitCheck.rank}랭크 판정 · 성공 확률 ${choice.traitCheck.score}% · 성공: ${getEffectPreview(choice.traitCheck.successEffects || [])} · 실패: ${getEffectPreview(choice.traitCheck.failureEffects || [])}`);
+                if (choice.traitCharacterSelection) pieces.push(`${characterTraitLabels[choice.traitCharacterSelection.trait]} 특성 보유 시 선택 가능 · 보상: ${getEffectPreview(choice.traitCharacterSelection.effects || []) || '자원 변동 없음'}`);
                 if (choice.createActiveOperation) pieces.push(`기간 한정 ${choice.createActiveOperation.type === 'dive' ? '다이브' : '의뢰'} 작전 등록 · 발생 후 3턴 만료`);
                 if (choice.discoverDiveSite) pieces.push('새로운 다이브 장소 발견');
                 if (choice.turnEffect) pieces.push(`${choice.turnEffect.durationTurns}턴 지속: ${getEffectPreview(choice.turnEffect.effects)}`);
@@ -5299,7 +6350,8 @@ function renderEventArchiveCards() {
                 return `<div class="archive-choice"><strong>${escapeHTML(choice.label)}</strong><span>${escapeHTML(pieces.join(' / '))}</span></div>`;
             }).join('')}
         </article>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function renderEventArchive() {
@@ -5312,7 +6364,33 @@ function renderCharacterArchive() {
     const pageView = document.getElementById('page-view');
     if (!pageView) return;
     const discoveredIds = getDiscoveredCharacterIds();
-    pageView.innerHTML = `<section class="panel"><div class="panel-header"><span class="panel-title">인물 도감</span><span class="panel-subtitle">PERSONNEL DATABASE · ${characterCatalog.length}</span></div><p class="meta-muted">회차를 넘어 한 번이라도 조우한 인물의 기록을 보존합니다. 아직 만나지 못한 인물은 식별할 수 없습니다.</p><div class="meta-grid">${characterCatalog.map(character => renderCharacterArchiveCard(character, discoveredIds)).join('')}</div></section>`;
+    pageView.innerHTML = `<section class="panel"><div class="panel-header"><span class="panel-title">인물 도감</span><span class="panel-subtitle">PERSONNEL DATABASE · ${characterCatalog.length}</span></div><p class="meta-muted">활성 및 미활성 인물의 등급, 소속, 전투 정보를 확인합니다.</p>${renderArchiveProgress()}${renderHeadhuntInventory()}<div class="meta-grid">${characterCatalog.map(character => renderCharacterArchiveCard(character, discoveredIds)).join('')}</div></section>`;
+}
+
+function enterEpisodeTwo() {
+    if (game.episode === 2) return;
+    game.episode = 2;
+    game.overflow = false;
+    game.episodeTwoTurns = 0;
+    game.replacerThreat = false;
+    game.raidEnding = false;
+    batchConfirmedEvents(() => {
+        confirmedEventDefinitions
+            .filter(event => event.episode === 2 && Number.isFinite(event.collapseAt)
+                && game.resources.collapse >= event.collapseAt)
+            .sort((first, second) => first.collapseAt - second.collapseAt)
+            .forEach(queueConfirmedEvent);
+    });
+}
+
+function completeEpisodeOne() {
+    if (!runActive || game.episode !== 1) return;
+    enterEpisodeTwo();
+    metaProgress.completedRuns += 1;
+    saveMetaProgress();
+    navigateTo('dashboard', { force: true, replaceHistory: true });
+    updateUI();
+    showActionToast('에피소드 2 개시', [{ label: '리플레이서 신디케이트 전면전 승리', amount: 0, unit: '' }]);
 }
 
 function resetRunState() {
@@ -5330,26 +6408,42 @@ function resetRunState() {
         const sigma = createCharacterInstance(65);
         if (sigma) game.characters.push(sigma);
     }
-    if (metaProgress.pendingPreservedCharacterId) {
-        const preserved = createCharacterInstance(metaProgress.pendingPreservedCharacterId);
-        if (preserved && !game.characters.some(character => character.id === preserved.id)) game.characters.push(preserved);
-        metaProgress.pendingPreservedCharacterId = null;
+    if (metaProgress.pendingHeadhuntIds.length) {
+        for (const id of metaProgress.pendingHeadhuntIds) {
+            const recruited = createCharacterInstance(id);
+            if (recruited && !isHeadhuntRarityUnlocked(recruited.rarity)) {
+                metaProgress.headhuntTickets[recruited.rarity] += 1;
+                continue;
+            }
+            if (recruited && !game.characters.some(character => character.id === id)) {
+                game.characters.push(recruited);
+                applyCharacterAcquisitionEffects(recruited);
+            } else if (recruited && headhuntRarities.includes(recruited.rarity)) {
+                // 대기 중 다른 강화로 이미 합류한 인물의 권은 돌려줍니다.
+                metaProgress.headhuntTickets[recruited.rarity] += 1;
+            }
+        }
+        metaProgress.pendingHeadhuntIds = [];
         saveMetaProgress();
     }
 }
 
 function beginNewRun() {
+    if (runActive) return;
     const observatory = document.getElementById('worldline-observatory');
     if (observatory) { observatory.hidden = true; observatory.setAttribute('aria-hidden', 'true'); observatory.classList.remove('is-entering', 'is-leaving'); }
     resetRunState();
     runActive = true;
     game.characters.forEach(recordCharacterDiscovery);
+    applyArchiveStartRewards();
     document.getElementById('main-menu').hidden = true;
     document.getElementById('game-shell').hidden = false;
     navigateTo('dashboard', { force: true, replaceHistory: true });
     updateUI();
-    const managementStartEvent = confirmedEventDefinitions.find(event => event.id === 'management-start');
-    if (managementStartEvent) queueConfirmedEvent(managementStartEvent);
+    chooseStartRecruits(() => {
+        const managementStartEvent = confirmedEventDefinitions.find(event => event.id === 'management-start');
+        if (managementStartEvent) queueConfirmedEvent(managementStartEvent);
+    });
 }
 
 function resetProgressToFirstRun() {
@@ -5382,11 +6476,12 @@ function resetProgressToFirstRun() {
 }
 
 function purchaseMetaUpgrade(key) {
+    if (!['funds', 'eternium', 'reputation', 'information', 'hope', 'sigma', 'purification'].includes(key)) return;
     const level = metaProgress.upgrades[key] || 0;
     const isGrowth = ['funds', 'eternium', 'reputation', 'information'].includes(key);
-    const maxLevel = isGrowth ? 5 : key === 'hope' ? 3 : 1;
-    const cost = isGrowth ? 5 + level : key === 'hope' ? 8 + level : 25;
-    if (level >= maxLevel || metaProgress.alterium < cost) return;
+    const maxLevel = key === 'purification' ? purificationUpgradeCosts.length : isGrowth ? 5 : key === 'hope' ? 3 : 1;
+    const cost = key === 'purification' ? purificationUpgradeCosts[level] : isGrowth ? 5 + level : key === 'hope' ? 8 + level : 25;
+    if (observatoryBusy || level >= maxLevel || metaProgress.alterium < cost) return;
     metaProgress.alterium -= cost;
     metaProgress.upgrades[key] = level + 1;
     saveMetaProgress();
@@ -5397,23 +6492,14 @@ function purchaseMetaUpgrade(key) {
     } else renderMainMenu('upgrades');
 }
 
-function purchasePreservedCharacter(id) {
-    if (metaProgress.pendingPreservedCharacterId || metaProgress.alterium < 15) return;
-    const character = currentPreservationCandidates().find(candidate => candidate.id === id);
-    if (!character) return;
-    metaProgress.alterium -= 15;
-    metaProgress.pendingPreservedCharacterId = id;
-    saveMetaProgress();
-    if (!document.getElementById('worldline-observatory')?.hidden) {
-        renderWorldlineObservatory();
-        typeObservatoryDialogue(Boolean(metaProgress.lastRunResult));
-    }
-    else renderMainMenu('upgrades');
+function calculateAlteriumReward(causality, purificationLevel = metaProgress.upgrades.purification || 0) {
+    const level = Math.max(0, Math.min(purificationUpgradeCosts.length, Math.floor(purificationLevel)));
+    return Math.max(0, Math.floor(causality * (5 + level) / 5));
 }
 
 function finishRun(result) {
     if (!runActive) return;
-    const earned = Math.max(0, Math.floor(game.resources.causality));
+    const earned = calculateAlteriumReward(game.resources.causality);
     const acquiredEligibleIds = game.characters
         .filter(character => !character.generic
             && ((character.acquiredTurn || 1) > 1 || character.id === managementStartCharacterId)
@@ -5423,7 +6509,11 @@ function finishRun(result) {
     game.characters.forEach(recordCharacterDiscovery);
     metaProgress.alterium += earned;
     metaProgress.endedRuns += 1;
-    if (result === 'victory') metaProgress.completedRuns += 1;
+    metaProgress.archiveTicketsClaimedForRun = false;
+    if (result === 'victory' && game.episode === 1) {
+        metaProgress.completedRuns += 1;
+        enterEpisodeTwo();
+    }
     metaProgress.lastRunCharacterIds = acquiredEligibleIds;
     metaProgress.lastRunResult = result;
     metaProgress.lastRunCausality = game.resources.causality;
@@ -5439,7 +6529,7 @@ function finishRun(result) {
 }
 
 const tutorialSteps = [
-    { title: '상황실과 세계선 상태', body: '상황실에서 인과율과 붕괴 위험도, 자원과 현재 발생한 사건을 확인합니다. 회차 종료 시에는 현재 인과율만큼 얼터니움을 얻습니다.' },
+    { title: '상황실과 세계선 상태', body: '상황실에서 인과율과 붕괴 위험도, 자원과 현재 발생한 사건을 확인합니다. 회차 종료 시 현재 인과율에 정화력 배율을 적용한 얼터니움을 얻습니다.' },
     { title: '관리자 행동과 턴', body: '회사 운영, 정보 수집, 인재 영입은 턴을 진행합니다. 턴마다 50% 확률로 랜덤 이벤트 발생 여부를 판정하며, 오버클럭 이후에는 발생 확률이 매턴 5%p씩 높아집니다. 고정 메인 이벤트가 미해결이면 턴 진행 행동이 제한됩니다.' },
     { title: '인물 정보와 영입', body: '인물 관리에서 현재 관할 인물과 각성 상태를 확인합니다. 인물 도감은 영입 가능 여부와 별개로 등급, 소속, 전투력 정보를 보여줍니다.' },
     { title: '전대 편성', body: '조직 관리에서 인물을 전대에 배치합니다. 같은 소속 인물 시너지와 전대 효과를 확인하고 출격 인원을 준비하십시오.' },
@@ -5474,7 +6564,7 @@ function closeTutorial() {
 }
 
 document.getElementById('main-menu-content')?.addEventListener('click', event => {
-    const button = event.target.closest('[data-menu-action], [data-meta-upgrade], [data-preserve-character]');
+    const button = event.target.closest('[data-menu-action], [data-meta-upgrade]');
     if (!button) return;
     if (button.dataset.menuAction === 'home') renderMainMenu('home');
     if (button.dataset.menuAction === 'start') beginNewRun();
@@ -5484,16 +6574,33 @@ document.getElementById('main-menu-content')?.addEventListener('click', event =>
     if (button.dataset.menuAction === 'tutorial') openTutorial();
     if (button.dataset.menuAction === 'reset') resetProgressToFirstRun();
     if (button.dataset.metaUpgrade) purchaseMetaUpgrade(button.dataset.metaUpgrade);
-    if (button.dataset.preserveCharacter) purchasePreservedCharacter(Number(button.dataset.preserveCharacter));
 });
 
 document.getElementById('observatory-content')?.addEventListener('click', event => {
-    const button = event.target.closest('[data-observatory-action], [data-meta-upgrade], [data-preserve-character]');
+    const button = event.target.closest('[data-observatory-action], [data-meta-upgrade], [data-buy-headhunt]');
     if (!button || observatoryBusy) return;
     if (button.dataset.observatoryAction === 'close') closeWorldlineObservatory();
     if (button.dataset.observatoryAction === 'start') startNextWorldline();
     if (button.dataset.metaUpgrade) purchaseMetaUpgrade(button.dataset.metaUpgrade);
-    if (button.dataset.preserveCharacter) purchasePreservedCharacter(Number(button.dataset.preserveCharacter));
+    if (button.dataset.buyHeadhunt) buyHeadhuntTicket(button.dataset.buyHeadhunt);
+});
+
+document.addEventListener('click', event => {
+    const designated = event.target.closest('[data-designated-recruit]');
+    if (designated && !designated.disabled) {
+        designatedRecruit(Number(designated.dataset.designatedRecruit));
+        return;
+    }
+    const headhunt = event.target.closest('[data-use-headhunt]');
+    if (headhunt && !headhunt.disabled) {
+        useHeadhuntTicket(Number(headhunt.dataset.useHeadhunt));
+        return;
+    }
+    if (event.target.closest('[data-settle-run]') && runActive && game.episode === 2
+        && !game.raidEnding && !blockForUnresolvedFixedEvent()
+        && window.confirm('현재 회차를 종료하고 인과율을 얼터니움으로 정산할까요?')) {
+        finishRun('victory');
+    }
 });
 
 document.getElementById('tutorial-prev')?.addEventListener('click', () => {
@@ -5509,5 +6616,6 @@ document.getElementById('tutorial-skip')?.addEventListener('click', closeTutoria
 // 게임 초기화
 // ========================================
 
+if (refreshArchiveUnlocks()) saveMetaProgress();
 updateUI();
 renderMainMenu('home');
