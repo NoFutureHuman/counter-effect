@@ -832,6 +832,16 @@
             color: #62737d;
             font-size: 10px;
             letter-spacing: 1px;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+        }
+
+        .footer-disclaimer {
+            flex: 0 0 100%;
+            color: #899aa3;
+            font-size: 12px;
+            line-height: 1.5;
+            letter-spacing: 0;
         }
 
         /* 반응형 */
