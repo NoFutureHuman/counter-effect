@@ -115,6 +115,12 @@ function getBondIdentity(characterOrId) {
     return base ? base.id : id;
 }
 
+// 일반형과 각성형은 같은 인물로 취급합니다.
+function hasOwnedCharacterIdentity(characterOrId, members = game.characters) {
+    const identity = getBondIdentity(characterOrId);
+    return members.some(member => getBondIdentity(member) === identity);
+}
+
 function getBondRecord(id) {
     return metaProgress.bondRecords[getBondIdentity(id)] || { experience: 0, extended: false, designatedUnlocked: false, maxUnlocked: false };
 }
@@ -281,7 +287,7 @@ function chooseStartRecruits(onComplete) {
     if (!limit) { onComplete(); return; }
     const candidates = characterCatalog.filter(entry => !entry.awakeningOnly && !entry.testOnly && !entry.unobtainable
         && metaProgress.discoveredCharacterIds.includes(entry.id) && isCharacterEpisodeUnlocked(entry)
-        && entry.id !== managementStartCharacterId && !game.characters.some(person => person.id === entry.id));
+        && entry.id !== managementStartCharacterId && !hasOwnedCharacterIdentity(entry.id));
     if (!candidates.length) { onComplete(); return; }
     const dialog = document.createElement('dialog');
     dialog.className = 'bond-recruit-dialog';
@@ -297,7 +303,7 @@ function chooseStartRecruits(onComplete) {
     dialog.querySelector('[data-start-recruits]').addEventListener('click', () => {
         for (const input of dialog.querySelectorAll('input:checked')) {
             const recruited = createCharacterInstance(Number(input.value));
-            if (recruited && !game.characters.some(person => person.id === recruited.id)) {
+            if (recruited && !hasOwnedCharacterIdentity(recruited.id)) {
                 game.characters.push(recruited);
                 applyCharacterAcquisitionEffects(recruited);
             }
