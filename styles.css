@@ -162,6 +162,24 @@
         .tutorial-card { width: min(600px, calc(100vw - 32px)); }
         .tutorial-card .action-modal-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .tutorial-card #tutorial-skip { grid-column: 1 / -1; }
+.tutorial-modal .action-modal-backdrop { background: rgba(3, 8, 12, .38); backdrop-filter: none; }
+.tutorial-highlights { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+.tutorial-highlights > div {
+    position: fixed;
+    border: 2px solid #78e5bb;
+    border-radius: 7px;
+    box-shadow: 0 0 0 2px #173e32, 0 0 16px #42a98288;
+}
+.tutorial-modal .tutorial-card {
+    position: fixed;
+    z-index: 3;
+    right: 16px;
+    bottom: 16px;
+    width: min(480px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    transform: none;
+}
 
 .audio-settings-dialog {
     width: min(420px, calc(100vw - 32px));
