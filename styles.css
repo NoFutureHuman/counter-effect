@@ -163,6 +163,195 @@
         .tutorial-card .action-modal-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .tutorial-card #tutorial-skip { grid-column: 1 / -1; }
 
+.audio-settings-dialog {
+    width: min(420px, calc(100vw - 32px));
+    padding: 24px;
+    color: var(--text, #e4edf1);
+    background: #142129;
+    border: 1px solid #487367;
+    border-radius: 10px;
+}
+.audio-settings-dialog::backdrop { background: rgba(0, 0, 0, .75); }
+.audio-settings-dialog h2 { margin: 0 0 22px; }
+.audio-settings-dialog label { display: flex; justify-content: space-between; gap: 12px; }
+.audio-settings-dialog output { color: var(--accent-light, #8ed7c2); }
+.audio-settings-dialog input[type="range"] {
+    width: 100%;
+    margin: 14px 0 24px;
+    accent-color: #75cbb0;
+}
+.audio-settings-dialog button { width: 100%; }
+
+/* COUNTER:EFFECT awakening cinematic engine v7 — shared game / preview */
+.awakening-cinematic.aw-dialog {
+ position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
+ margin:0;padding:0;border:0;overflow:hidden;background:#050608;color:#eff5fb;
+}
+.aw-dialog::backdrop{background:#050608}
+.aw-stage {position:relative;display:grid;place-items:center;width:100%;height:100%;overflow:hidden;isolation:isolate;container-type:size;
+ background:radial-gradient(ellipse at 50% 46%,var(--scene-bg,#182234) 0%,#050608 76%);color:#f5fbff;
+ font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif}
+.aw-stage *{box-sizing:border-box}
+.aw-world{position:relative; width:min(100%,160vh);width:min(100cqw,160cqh);aspect-ratio:8/5;container-type:inline-size;overflow:visible;isolation:isolate;}
+.aw-world::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,var(--scene-bg) 0%,transparent 72%);opacity:.28}
+.aw-plane{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.aw-back{z-index:1}.aw-front{z-index:3}
+.aw-quote,.aw-arhat-half{position:absolute;left:5%;width:90%;top:50%;text-align:center;transform:translateY(-50%);z-index:2;
+ font-size:clamp(15px,4.5cqw,54px);font-weight:730;line-height:1.55;letter-spacing:.035em;word-break:keep-all;overflow-wrap:anywhere;color:#f8fbff;
+ text-shadow:0 2px 8px #000,0 0 20px var(--accent);pointer-events:none;margin:0}
+.aw-quote{animation:aw-quote var(--len) ease var(--at) both}
+.aw-title{position:absolute;z-index:4;left:50%;top:var(--title-y);width:94%;padding:1.1cqw 2cqw;display:flex;flex-direction:column;align-items:center;
+ text-align:center;transform:translate(-50%,-50%);pointer-events:none;animation:aw-title 520ms cubic-bezier(.16,.78,.22,1) var(--at) both;
+ text-shadow:0 2px 8px #000,0 0 18px var(--accent)}
+.aw-title h2{font-size:clamp(23px,7.1cqw,80px);font-weight:800;line-height:1.15;letter-spacing:.12em;margin:1.6cqw 0 1cqw;color:#fff;word-break:keep-all;overflow-wrap:anywhere}
+.aw-title .aw-form{font-size:clamp(16px,3.95cqw,50px);font-weight:750;line-height:1.22;letter-spacing:.15em;margin:0;color:#f3f6fa;word-break:keep-all;overflow-wrap:anywhere}
+.aw-rarity,.aw-english{color:var(--accent);font-weight:650;font-family:system-ui,sans-serif;letter-spacing:.32em;line-height:1.3}
+.aw-rarity{font-size:clamp(8px,1.6cqw,17px);font-weight:500;letter-spacing:.48em;margin:0}
+.aw-english{font-size:clamp(8px,1.65cqw,18px);font-weight:500;letter-spacing:.43em;margin:1.45cqw 0 0}
+.aw-rule{width:64%;height:1px;margin:1.2cqw 0 1.25cqw;background:linear-gradient(90deg,transparent,var(--accent) 13%,#eaf9ff 50%,var(--accent) 87%,transparent);box-shadow:0 0 5px color-mix(in srgb,var(--accent) 50%,transparent);opacity:.75}
+.aw-skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:5;
+ border:1px solid #546376;background:#111922e6;color:#dce8f4;letter-spacing:.14em;font-size:12px;font-weight:650;padding:9px 14px;border-radius:3px;cursor:pointer}
+.aw-skip:hover,.aw-skip:focus-visible{color:white;border-color:#d5e9ff;outline:2px solid #d5e9ff;outline-offset:3px}
+.aw-anim{transform-box:fill-box;transform-origin:center;animation-duration:var(--len);animation-delay:var(--at);animation-timing-function:ease-out;animation-fill-mode:both;animation-iteration-count:1}
+.aw-appear{animation-name:aw-appear}
+.aw-hold{animation-name:aw-hold}
+.aw-exit{animation-name:aw-exit}
+.aw-pop{animation-name:aw-pop}
+.aw-slide-down{animation-name:aw-slide-down}
+.aw-spin-in{animation-name:aw-spin-in}
+.aw-wings-left{animation-name:aw-wings-left;transform-origin:right center}
+.aw-quote.sigma-start{top:40%}
+.aw-quote.sigma-done{top:72%;font-size:clamp(19px,5cqw,52px);color:#dfffaa}
+.aw-load{animation-name:aw-load;transform-origin:left center}
+.aw-from-left{animation-name:aw-from-left}
+.aw-cut{animation-name:aw-cut}
+.aw-cut path[pathLength]{stroke-dasharray:1;animation:aw-stroke var(--len) cubic-bezier(.15,.65,.25,1) var(--at) both}
+.aw-draw{animation-name:aw-appear}
+.aw-draw path[pathLength]{stroke-dasharray:1;animation:aw-draw-stroke var(--len) ease-out var(--at) both}
+.aw-fuse{animation-name:aw-fuse;animation-timing-function:linear}
+.aw-pillar{animation-name:aw-pillar;transform-origin:top center}
+.aw-flash{animation-name:aw-flash}
+.aw-bloom{animation-name:aw-bloom}
+.aw-shock{animation-name:aw-shock}
+.aw-star{animation-name:aw-star}
+.aw-fragment{animation-name:aw-fragment}
+.aw-spark{animation-name:aw-spark}
+.aw-lightning{animation-name:aw-lightning}
+.aw-drop{animation-name:aw-drop;animation-timing-function:cubic-bezier(.57,.04,.93,.52);transform-origin:center bottom}
+.aw-dust{animation-name:aw-dust;transform-origin:center bottom}
+.aw-uppercut{animation-name:aw-uppercut;transform-origin:center bottom}
+.aw-suck{animation-name:aw-suck;transform-box:view-box;transform-origin:320px 200px;animation-timing-function:ease-in}
+.aw-vortex{animation-name:aw-vortex;animation-timing-function:cubic-bezier(.25,.05,.5,1)}
+.aw-vortex-spin{transform-origin:0 0;animation:aw-spin 2200ms linear 3000ms both}
+.aw-cross{animation-name:aw-cross;transform-box:view-box;transform-origin:320px 200px}
+.aw-claw{animation-name:aw-claw}
+.aw-pull{animation-name:aw-pull;animation-timing-function:cubic-bezier(.57,.04,.85,.62)}
+.aw-ice{animation-name:aw-ice}
+.aw-rise{animation-name:aw-rise;transform-origin:center bottom}
+.aw-moon-rise{animation-name:aw-moon-rise}
+.aw-snowflake{animation:aw-snow var(--speed) linear var(--phase) infinite}
+.aw-railey-left,.aw-railey-right{transform-origin:0 0;animation:aw-railey-left 2050ms ease-in-out 2480ms both}
+.aw-railey-right{animation-name:aw-railey-right}
+.aw-sun-rotate{transform-origin:0 0;animation:aw-spin 18000ms linear 4440ms both}
+.aw-clock-second{transform-origin:0 0;animation:aw-clock 3000ms steps(3,end) 2450ms both}
+.aw-quote.railey{top:76%;font-size:clamp(15px,3.8cqw,37px);color:#ffde9b}
+.aw-quote.railey small{display:block;font-size:.42em;letter-spacing:.24em;color:#ffb869}
+.aw-scene-arhat .aw-arhat-half{animation:aw-arhat-left 3300ms linear both;clip-path:polygon(0 0,72% 0,33% 100%,0 100%);}
+.aw-scene-arhat .aw-right{animation-name:aw-arhat-right;clip-path:polygon(72% 0,100% 0,100% 100%,33% 100%)}
+.aw-scene-arhat .aw-title{--accent:#d9dee2}
+.aw-scene-six-wings .aw-title{background:radial-gradient(ellipse,#130603 0%,#130603e8 34%,#13060392 55%,transparent 74%)}
+.aw-scene-gargantua .aw-title{background:radial-gradient(ellipse,#07111c 0%,#07111ccc 33%,transparent 66%)}
+.aw-scene-chifuyu .aw-title{background:radial-gradient(ellipse,#14070bea 0%,#14070bcc 32%,#14070b6b 55%,transparent 72%);text-shadow:0 2px 7px #000,0 0 15px #fa5562}
+.aw-scene-chifuyu .aw-rarity,.aw-scene-chifuyu .aw-english{color:#ffadb1;text-shadow:0 1px 4px #18090b}
+.aw-scene-kresnik .aw-quote{color:#f5e4e8;text-shadow:0 0 10px #c65374,0 2px 7px #06090d;animation:aw-kresnik-quote var(--len) linear var(--at) both}
+.aw-scene-kresnik .aw-rule{background:linear-gradient(90deg,transparent,#ac68ff,#ffd6e9,#f44279,transparent)}
+.aw-scene-sigma .aw-title,.aw-scene-solar-codex .aw-title{background:radial-gradient(ellipse,#070a0dbb,transparent 69%)}
+.aw-scene-singularity .aw-title{background:none;text-shadow:0 2px 8px #17122280,0 0 12px #d6caff66}
+.aw-scene-singularity .aw-rule{background:linear-gradient(90deg,transparent,#c9c2e4 12%,#f3edff,#c9c2e4 88%,transparent);opacity:.72}
+.aw-scene-singularity .aw-rarity,.aw-scene-singularity .aw-english{color:#d9cfee}
+.aw-scene-minerva .aw-title{width:65%;padding:0}
+.aw-scene-minerva .aw-title h2{font-size:clamp(20px,6.1cqw,68px)}
+.aw-scene-minerva .aw-form{font-size:clamp(16px,4.3cqw,48px)}
+@keyframes aw-quote{0%{opacity:0;transform:translateY(-47%)}10%,85%{opacity:1;transform:translateY(-50%)}100%{opacity:0;transform:translateY(-50%)}}
+@keyframes aw-title{0%{opacity:0;transform:translate(-50%,-50%) scale(1.10)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes aw-appear{from{opacity:0}to{opacity:1}}
+@keyframes aw-hold{0%{opacity:0}10%,75%{opacity:1}100%{opacity:0}}
+@keyframes aw-exit{from{opacity:1}to{opacity:0}}
+@keyframes aw-pop{0%{opacity:0;transform:scale(.12)}70%{opacity:1;transform:scale(1.04)}100%{opacity:1;transform:scale(1)}}
+@keyframes aw-slide-down{0%{opacity:0;transform:translateY(-45px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes aw-spin-in{0%{opacity:0;transform:rotate(-58deg) scale(.4)}100%{opacity:1;transform:rotate(0) scale(1)}}
+@keyframes aw-wings-left{0%{opacity:0;transform:scaleX(.03) rotate(10deg)}100%{opacity:1;transform:scaleX(1) rotate(0)}}
+@keyframes aw-load{from{opacity:1;transform:scaleX(0)}to{opacity:1;transform:scaleX(1)}}
+@keyframes aw-from-left{0%{opacity:0;transform:translateX(-230px)}80%{opacity:1;transform:translateX(6px)}100%{opacity:1;transform:translateX(0)}}
+@keyframes aw-cut{0%{opacity:0}9%,53%{opacity:1}100%{opacity:0}}
+@keyframes aw-stroke{0%{stroke-dashoffset:1}37%,100%{stroke-dashoffset:0}}
+@keyframes aw-draw-stroke{0%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
+@keyframes aw-fuse{0%{opacity:0;transform:translateX(0)}5%,93%{opacity:1}100%{opacity:0;transform:translateX(612px)}}
+@keyframes aw-pillar{0%{opacity:0;transform:scaleY(0)}12%,40%{opacity:1;transform:scaleY(1)}100%{opacity:0;transform:scaleY(1)}}
+@keyframes aw-flash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+@keyframes aw-bloom{0%{opacity:0;transform:scale(.08)}18%{opacity:.92;transform:scale(.8)}100%{opacity:0;transform:scale(1.65)}}
+@keyframes aw-shock{0%{opacity:0;transform:scale(.10)}16%{opacity:.94}100%{opacity:0;transform:scale(1.70)}}
+@keyframes aw-star{0%{opacity:0;transform:scale(.05)}10%,84%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.6)}}
+@keyframes aw-fragment{0%{opacity:0;transform:translate(0,0)}9%{opacity:.9}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--rot))}}
+@keyframes aw-spark{0%{opacity:0;transform:translate(0,0)}14%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
+@keyframes aw-lightning{0%{opacity:0}7%{opacity:.96}17%{opacity:.25}26%{opacity:1}44%{opacity:.65}62%{opacity:.20}70%{opacity:.80}100%{opacity:0}}
+@keyframes aw-drop{0%{opacity:0;transform:translateY(-420px)}8%{opacity:1}89%{opacity:1;transform:translateY(3px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes aw-dust{0%{opacity:0;transform:scale(.2)}22%{opacity:.86;transform:translateY(-5px) scale(1.03)}100%{opacity:0;transform:translateY(5px) scale(1.25)}}
+@keyframes aw-uppercut{0%{opacity:0;transform:translate(-100px,120px) scale(.45)}18%{opacity:1}48%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(90px,-100px) scale(1.12)}}
+@keyframes aw-suck{0%{opacity:1;transform:scale(1)}28%{opacity:.96;transform:scale(.94) rotate(-8deg)}73%{opacity:.65;transform:scale(.46) rotate(-65deg)}100%{opacity:0;transform:scale(.02) rotate(-175deg)}}
+@keyframes aw-vortex{0%{opacity:0;transform:scale(.015) rotate(0)}25%{opacity:1;transform:scale(.65) rotate(-50deg)}64%{opacity:1;transform:scale(1.12) rotate(-140deg)}89%{opacity:.98;transform:scale(.43) rotate(-215deg)}100%{opacity:0;transform:scale(.006) rotate(-260deg)}}
+@keyframes aw-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes aw-cross{0%{opacity:0;transform:scale(.01)}13%{opacity:1;transform:scale(1.05)}36%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes aw-claw{0%{opacity:0;transform:translateY(-180px) scaleY(.07)}15%{opacity:1}45%,71%{opacity:1;transform:translateY(0) scaleY(1)}100%{opacity:0;transform:translateY(0) scaleY(1)}}
+@keyframes aw-pull{0%{opacity:1;transform:translate(0,0)}58%{opacity:1;transform:translate(-21px,44px) skewX(-9deg)}100%{opacity:0;transform:translate(-80px,115px) skewX(-19deg)}}
+@keyframes aw-ice{0%{opacity:0}59%,85%{opacity:1}100%{opacity:0}}
+@keyframes aw-rise{0%{opacity:0;transform:translateY(415px)}14%{opacity:1}100%{opacity:1;transform:translateY(0)}}
+@keyframes aw-moon-rise{0%{opacity:0;transform:translateY(66px) scale(.94)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes aw-snow{from{transform:translate(128px,-34px)}to{transform:translate(-150px,38px)}}
+@keyframes aw-railey-left{0%,100%{transform:rotate(0)}15%{transform:rotate(13deg)}32%{transform:rotate(-11deg)}56%{transform:rotate(18deg)}78%{transform:rotate(-8deg)}92%{transform:rotate(5deg)}}
+@keyframes aw-railey-right{0%,100%{transform:rotate(0)}22%{transform:rotate(17deg)}40%{transform:rotate(-9deg)}65%{transform:rotate(11deg)}81%{transform:rotate(-13deg)}}
+@keyframes aw-clock{from{transform:rotate(0deg)}to{transform:rotate(18deg)}}
+@keyframes aw-kresnik-quote{0%{opacity:0;transform:translateY(-50%) scale(.98)}12%,57%{opacity:1;transform:translateY(-50%) scale(1)}75%{opacity:.75;transform:translateY(-50%) scale(.72) rotate(-7deg)}100%{opacity:0;transform:translateY(-50%) scale(.005) rotate(-30deg)}}
+@keyframes aw-arhat-left{0%{opacity:0;transform:translateY(-50%);filter:none}9%,57%{opacity:1;transform:translateY(-50%);filter:none}65%{opacity:1;filter:grayscale(1);transform:translate(-2px,-50%)}88%{opacity:1;filter:grayscale(1);transform:translate(-15px,calc(-50% + 6px))}100%{opacity:0;filter:grayscale(1);transform:translate(-115px,calc(-50% + 55px))}}
+@keyframes aw-arhat-right{0%{opacity:0;transform:translateY(-50%);filter:none}9%,57%{opacity:1;transform:translateY(-50%);filter:none}65%{opacity:1;filter:grayscale(1);transform:translate(2px,-50%)}88%{opacity:1;filter:grayscale(1);transform:translate(15px,calc(-50% - 6px))}100%{opacity:0;filter:grayscale(1);transform:translate(115px,calc(-50% - 55px))}}
+.aw-reduced .aw-plane,.aw-reduced .aw-quote,.aw-reduced .aw-arhat-half{display:none!important}
+.aw-reduced .aw-title{animation:none!important;opacity:1;top:50%;transform:translate(-50%,-50%);background:none}
+@media(prefers-reduced-motion:reduce){
+ .aw-dialog .aw-plane,.aw-dialog .aw-quote,.aw-dialog .aw-arhat-half{display:none!important}
+ .aw-dialog .aw-title{animation:none!important;opacity:1;top:50%;transform:translate(-50%,-50%);background:none}
+}
+.aw-scene-arhat .aw-arhat-half{clip-path:polygon(0 0,53% 0,47% 100%,0 100%)}
+.aw-scene-arhat .aw-right{clip-path:polygon(53% 0,100% 0,100% 100%,47% 100%)}
+.aw-arhat-world{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,#33141a 0%,#10090c 40%,#060609 78%);animation:aw-world-cut-left 3300ms linear both;clip-path:polygon(0 0,69% 0,30% 100%,0 100%)}
+.aw-arhat-world.aw-world-right{clip-path:polygon(69% 0,100% 0,100% 100%,30% 100%);animation-name:aw-world-cut-right}
+@keyframes aw-world-cut-left{0%,58%{opacity:1;filter:none;transform:translate(0)}66%{opacity:1;filter:grayscale(1);transform:translate(-2px,1px)}91%{opacity:1;filter:grayscale(1);transform:translate(-12px,6px)}100%{opacity:0;filter:grayscale(1);transform:translate(-80px,45px)}}
+@keyframes aw-world-cut-right{0%,58%{opacity:1;filter:none;transform:translate(0)}66%{opacity:1;filter:grayscale(1);transform:translate(2px,-1px)}91%{opacity:1;filter:grayscale(1);transform:translate(12px,-6px)}100%{opacity:0;filter:grayscale(1);transform:translate(80px,-45px)}}
+.aw-reduced .aw-arhat-world{display:none!important}
+@media(prefers-reduced-motion:reduce){.aw-dialog .aw-arhat-world{display:none!important}}
+.aw-clock-second{transform-box:fill-box;transform-origin:50% 85.6%}
+.aw-sun-rotate,.aw-vortex-spin{transform-box:fill-box;transform-origin:center}
+.aw-railey-left,.aw-railey-right{transform-box:fill-box;transform-origin:100% 68%}
+.aw-dragon-mask{stroke-dasharray:1;animation:aw-draw-stroke 720ms ease-out 2300ms both}
+
+/* Kresnik uses a single full-scene texture. Keep the cross-flash and title above it. */
+.aw-scene-kresnik{background:#030109}
+.aw-scene-kresnik .aw-world::before{display:none}
+.aw-kresnik-image{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
+.aw-reduced .aw-kresnik-image{display:none!important}
+@media(prefers-reduced-motion:reduce){.aw-dialog .aw-kresnik-image{display:none!important}}
+
+/* Dedicated high-definition hand-choreographed scenes, shared by game and preview. */
+.aw-direct-image{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;pointer-events:none}
+.aw-reduced .aw-direct-image{display:none!important}
+@media(prefers-reduced-motion:reduce){.aw-dialog .aw-direct-image{display:none!important}}
+.aw-scene-chifuyu .aw-title{background:radial-gradient(ellipse,#12060a9e 0%,#12060a6b 45%,transparent 75%)}
+.aw-scene-fenrir .aw-title h2,.aw-scene-fenrir .aw-form{color:#fff1ce;text-shadow:0 2px 7px #060403,0 0 18px #c47b2c88}
+
+/* Approved previews retain their original 8:5 stage. No game CSS crosses the shadow root. */
+.aw-approved-stage{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden;isolation:isolate;container-type:size;background:#050608;}
+.aw-approved-mount{display:block;position:relative;width:min(100%,160vh);width:min(100cqw,160cqh);aspect-ratio:8/5;overflow:hidden;}
+
+
         @media (max-width: 640px) {
             .main-menu { width: min(100% - 28px, 1160px); padding-top: 36px; }
             .meta-overview, .meta-row, .meta-panel-header { align-items: flex-start; flex-direction: column; }
@@ -2534,7 +2723,7 @@
 }
 
 .hushin-wings {
-    width: clamp(90px, 15vw, 150px);
+    width: clamp(145px, 23vw, 230px);
     height: auto;
     margin-bottom: -8px;
     color: #e1d9d9;
@@ -2548,12 +2737,15 @@
     transform-box: fill-box;
     transform-origin: right center;
 }
+.hushin-wing-upper { fill: #e0d7d8; --wing-delay: 100ms; }
+.hushin-wing-middle { fill: #bfb4b7; --wing-delay: 220ms; }
+.hushin-wing-lower { fill: #998b90; --wing-delay: 340ms; }
 .hushin-wing-left path + path,
 .hushin-wing-right path + path { fill: none; stroke: #70676a; }
 .hushin-wing-core { fill: #c75e68; }
 .emergency-sequence.title-phase .hushin-wing-left,
 .emergency-sequence.title-phase .hushin-wing-right {
-    animation: hushin-wing-unfold 760ms cubic-bezier(.16, .85, .25, 1) 100ms both;
+    animation: hushin-wing-unfold 760ms cubic-bezier(.16, .85, .25, 1) var(--wing-delay, 100ms) both;
 }
 @keyframes hushin-wing-unfold {
     0% { opacity: 0; transform: scaleX(.06) scaleY(.65); }
@@ -3319,6 +3511,23 @@
     font-size: 15px;
     line-height: 2;
 }
+.confirmed-event-body .consecutive-battle-notice {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 16px;
+    border: 1px solid #a74350;
+    border-left: 4px solid #e36672;
+    border-radius: 6px;
+    background: #391e28;
+    color: #ffdce0;
+    line-height: 1.6;
+}
+.consecutive-battle-notice strong {
+    color: #ff8994;
+    font-size: 12px;
+    letter-spacing: .08em;
+}
 
 .confirmed-event-actions {
     display: grid;
@@ -3695,5 +3904,42 @@
         max-height: calc(100dvh - 16px);
         margin-inline: auto;
         padding: 15px;
+    }
+}
+
+/* 안내 및 전투 창이 PC에서도 화면 폭을 넘지 않도록 제한 */
+html, body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+}
+.app, .main-layout, .content, .main-menu {
+    max-width: 100%;
+}
+.app, .main-layout, .content { min-width: 0; }
+.action-modal { min-width: 0; overflow-x: hidden; overflow-y: auto; }
+.action-modal-card,
+.confirmed-event-card,
+.world-map-card {
+    min-width: 0;
+    max-width: min(100%, calc(100vw - 40px));
+    overflow-wrap: anywhere;
+}
+.confirmed-event-card {
+    width: min(760px, calc(100vw - 40px));
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+}
+.confirmed-event-card > *,
+.confirmed-event-actions > *,
+.combat-check-panel,
+.combat-check-team-list > * { min-width: 0; }
+.combat-check-team-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+}
+@media (max-width: 700px) {
+    .action-modal-card, .confirmed-event-card, .world-map-card {
+        max-width: calc(100vw - 24px);
     }
 }
