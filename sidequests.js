@@ -177,7 +177,7 @@ function completeSidequest(definition, state, changes) {
     if (state.status === 'complete') return;
     state.status = 'complete';
     applySidequestResources(definition.finish, changes, '서브 퀘스트 완료');
-    if (definition.recruitAll && definition.allOwnedFallback && definition.allies.every(id => game.characters.some(member => member.id === id))) {
+    if (definition.recruitAll && definition.allOwnedFallback && definition.allies.every(id => hasOwnedCharacterIdentity(id))) {
         applySidequestResources(definition.allOwnedFallback, changes, '서브 퀘스트 완료');
     } else if (definition.recruitAll || definition.recruitIds) {
         (definition.recruitIds || definition.allies).forEach(id => recruitSidequestCharacter(id, changes));
@@ -271,7 +271,7 @@ function progressSidequest(definition, state, team, changes) {
 function recruitRandomSidequestCharacter(region, changes) {
     let candidates = characterCatalog.filter(entry => !entry.awakeningOnly && !entry.testOnly && !entry.unobtainable
         && !entry.specialAcquisitionOnly && isCharacterEpisodeUnlocked(entry)
-        && !game.characters.some(member => member.id === entry.id));
+        && !hasOwnedCharacterIdentity(entry.id));
     const regional = candidates.filter(entry => entry.region === region);
     if (region !== 'random' && regional.length) candidates = regional;
     const recruited = chooseRecruitmentCharacter(candidates, getRecruitmentRates(game.resources.reputation), region, []);
@@ -356,7 +356,7 @@ function rollSidequestRecruitment(region) {
     for (const [key, chance] of Object.entries(game.sidequestRecruitBoosts || {})) {
         const entry = characterCatalog.find(character => character.id === Number(key));
         if (!entry || entry.awakeningOnly || !isCharacterEpisodeUnlocked(entry)
-            || game.characters.some(member => member.id === entry.id)
+            || hasOwnedCharacterIdentity(entry.id)
             || region !== 'random' && entry.region !== region) continue;
         if (roll < chance) return entry;
         roll -= chance;
@@ -460,7 +460,7 @@ function renderSidequestDetail(id) {
         ${renderSidequestCompletion(definition)}
         ${state.status === 'complete' && definition.designated ? `<div><label>지정 영입 <select data-sidequest-recruit>${definition.allies.filter(value => typeof value === 'number').map(value => {
             const character = characterCatalog.find(entry => entry.id === value);
-            return character ? `<option value="${value}" ${state.designatedIds.includes(value) || game.characters.some(member => member.id === value) ? 'disabled' : ''}>${escapeHTML(character.name)}</option>` : '';
+            return character ? `<option value="${value}" ${state.designatedIds.includes(value) || hasOwnedCharacterIdentity(value) ? 'disabled' : ''}>${escapeHTML(character.name)}</option>` : '';
         }).join('')}</select></label><button type="button" class="primary-button" data-sidequest-hire>정보 200으로 영입</button></div>` : ''}
         <button type="button" class="secondary-button" data-sidequest-back>출격으로</button></div></section>`;
     const select = view.querySelector('[data-sidequest-team]');
@@ -529,7 +529,7 @@ function renderSidequestDetail(id) {
     view.querySelector('[data-sidequest-hire]')?.addEventListener('click', () => {
         const target = Number(view.querySelector('[data-sidequest-recruit]')?.value);
         if (!definition.allies.includes(target) || state.designatedIds.includes(target)
-            || game.characters.some(member => member.id === target) || game.resources.information < 200) return;
+            || hasOwnedCharacterIdentity(target) || game.resources.information < 200) return;
         const changes = [];
         recruitSidequestCharacter(target, changes);
         if (!changes.length) return;
