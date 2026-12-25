@@ -9642,13 +9642,29 @@ function finishRun(result) {
 }
 
 const tutorialSteps = [
-    { title: '상황실과 세계선 상태', body: '상황실에서 인과율과 붕괴 위험도, 자원과 현재 발생한 사건을 확인합니다. 회차 종료 시 현재 인과율에 정화력 배율을 적용한 얼터니움을 얻습니다.' },
-    { title: '관리자 행동과 턴', body: '회사 운영, 정보 수집, 인재 영입은 턴을 진행합니다. 턴마다 50% 확률로 랜덤 이벤트 발생 여부를 판정하며, 오버클럭 이후에는 발생 확률이 매턴 5%p씩 높아집니다. 고정 메인 이벤트가 미해결이면 턴 진행 행동이 제한됩니다.' },
-    { title: '인물 정보와 영입', body: '인물 관리에서 현재 관할 인물과 각성 상태를 확인합니다. 인물 도감은 영입 가능 여부와 별개로 등급, 소속, 전투력 정보를 보여줍니다.' },
-    { title: '전대 편성', body: '조직 관리에서 인물을 전대에 배치합니다. 같은 소속 인물 시너지와 전대 효과를 확인하고 출격 인원을 준비하십시오.' },
-    { title: '출격 작전', body: '작전 난이도와 권장 전투력, 실패·성공·대성공 확률 및 비용을 확인한 뒤 출격합니다. 작전 기록의 기간 한정 의뢰와 다이브는 발생 후 3턴이 지나면 만료됩니다.' },
-    { title: '사건 기록과 선택지', body: '사건 기록에서 랜덤 이벤트의 선택지와 예상 보상을 언제든 확인할 수 있습니다. 붕괴율이 높아질수록 배드 이벤트 확률과 위험이 커집니다.' }
+    { title: '자원 현황', target: '.resource-section', body: '자금은 회사 운영과 인재 영입 등에 사용합니다. 이터니움은 출격에, 정보는 기술해금과 각성에 사용합니다. 평판이 높을수록 고등급 인재 영입에 유리합니다. 자원 위에 마우스를 올리면 설명을 볼 수 있습니다.' },
+    { title: '인재 영입', target: '[onclick="handleAction(\'recruitment\')"]', body: '인재 영입에서 지역을 선택하고 자금을 사용해 인물을 영입합니다. 정보 수집으로 지역 인재를 발견할 수도 있습니다.' },
+    { title: '기술해금', target: '.technology-action-button', body: '정보를 소모해 기술을 해금합니다. 해금에는 3턴이 걸리며, 기술 수준은 전투력과 각성 조건에 영향을 줍니다.' },
+    { title: '출격', target: '[onclick="handleAction(\'sortie\')"]', body: '조직 관리에서 전대를 편성한 뒤 출격을 선택합니다. 다이브, 의뢰, 방호 작전의 비용과 권장 전투력을 확인하십시오.' },
+    { title: '인물 관리와 각성', target: '[data-page="characters"]', body: '인물 관리에서 인물을 선택해 각성 조건을 확인합니다. 조건을 충족하면 각성 버튼으로 각성할 수 있습니다.' },
+    { title: '인과율과 붕괴 위험도', target: '.causality-panel, .collapse-panel', body: '인과율은 세계선의 가능성을 나타내며 회차 정산에 영향을 줍니다. 붕괴 위험도가 높아지면 고정 메인 이벤트가 발생합니다. 상황실에서 두 수치를 확인하십시오.' }
 ];
+
+function updateTutorialHighlights() {
+    const layer = document.querySelector('.tutorial-highlights');
+    const modal = document.getElementById('tutorial-modal');
+    if (!layer || !modal?.classList.contains('visible')) return;
+    layer.replaceChildren();
+    document.querySelectorAll(tutorialSteps[tutorialStepIndex].target).forEach(target => {
+        const rect = target.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
+        const box = document.createElement('div');
+        box.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
+        layer.append(box);
+    });
+}
+window.addEventListener('resize', updateTutorialHighlights);
+window.addEventListener('scroll', updateTutorialHighlights, true);
 
 function renderTutorialStep() {
     const step = tutorialSteps[tutorialStepIndex];
@@ -9661,6 +9677,10 @@ function renderTutorialStep() {
     document.getElementById('tutorial-next').textContent = tutorialStepIndex === tutorialSteps.length - 1 ? '완료' : '다음';
     modal.classList.add('visible');
     modal.setAttribute('aria-hidden', 'false');
+    const target = document.querySelector(step.target);
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    updateTutorialHighlights();
+    requestAnimationFrame(updateTutorialHighlights);
 }
 
 function openTutorial() {
