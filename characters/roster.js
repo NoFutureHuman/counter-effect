@@ -74,7 +74,7 @@ const characterCatalog = [
     { id: 77, name: '에리어스 에스퀘데', rarity: 'SR', enabled: false },
     { id: 78, name: '가브리엘 준 더 비셔스브레이커', rarity: 'SR', enabled: false },
     { id: 79, name: '박현수', rarity: 'R', enabled: false },
-    { id: 80, name: '오세롬', rarity: 'R', enabled: false },
+    { id: 80, name: '오새롬', rarity: 'R', enabled: false },
     { id: 81, name: '에이미 스트릭랜드', rarity: 'R', enabled: false },
     { id: 82, name: '조호진', rarity: 'R', enabled: false },
     { id: 83, name: '새디어스 모건', rarity: 'R', enabled: false },
